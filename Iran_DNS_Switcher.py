@@ -248,6 +248,9 @@ TRANSLATIONS = {
         "DNS was not applied. Run as administrator and check the selected network adapter.\n\n{detail}": "دی ان اس اعمال نشد. برنامه را با دسترسی ادمین اجرا کنید و کارت شبکه انتخاب‌شده را بررسی کنید.\n\n{detail}",
         "\n⚠️ IPv6 settings were not applied": "\n⚠️ تنظیمات IPv6 اعمال نشد",
         "\n\n⚠️ DoH could not be enabled": "\n\n⚠️ DoH فعال نشد",
+        "Save site": "ذخیره سایت",
+        "Saved sites (click to scan, right-click to delete)": "سایت‌های ذخیره‌شده (کلیک برای اسکن، راست‌کلیک برای حذف)",
+        "You can save up to {count} sites.": "حداکثر {count} سایت را می‌توانید ذخیره کنید.",
         "Scan complete.\n": "اسکن کامل شد.\n",
         "No working DNS found": "دی ان اس فعالی یافت نشد",
         "Primary": "اصلی",
@@ -1260,7 +1263,7 @@ HELP_HTML = {
 <h3>۳. پینگ</h3><ul><li>عدد روی هر کارت، زمان پاسخ واقعی DNS به یک درخواست است و هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به درخواست DNS پاسخ نداده است.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
 <h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است. فیلدهای IPv6 با دکمه «آدرس‌های IPv6» باز می‌شوند.</li></ul>
 <h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای حذف، روی کارت دلخواه راست‌کلیک کنید.</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
-<h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده (یا یک IP برای تست پینگ و پورت) را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ DNSهای موفق به ترتیب کمترین پینگ نمایش داده می‌شوند؛ یکی را انتخاب و وصل شوید. اگر جواب، صفحه فیلترینگ باشد «فیلتر است» نوشته می‌شود.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
+<h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده (یا یک IP برای تست پینگ و پورت) را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ DNSهای موفق به ترتیب کمترین پینگ نمایش داده می‌شوند؛ یکی را انتخاب و وصل شوید. اگر جواب، صفحه فیلترینگ باشد «فیلتر است» نوشته می‌شود.</li><li>با «ذخیره سایت» آدرس‌های پرکاربرد را نگه دارید و با یک کلیک دوباره اسکن کنید؛ برای حذف راست‌کلیک کنید.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
 <h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. با راست‌کلیک می‌توانید سریع DNS را عوض کنید (علاقه‌مندی‌ها، موارد اخیر و پیش‌فرض) یا با Exit کامل خارج شوید.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. اگر رمزنگاری برقرار نشود، ویندوز ممکن است به حالت عادی برگردد.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
 <h3>۸. نوار کناری</h3><ul><li><b>لاگ:</b> گزارش فعالیت‌ها، با امکان کپی.</li><li><b>بروزرسانی لیست:</b> لیست ایرانی و خارجی را از گیت‌هاب می‌گیرد؛ DNSهای دلخواه شما حفظ می‌شوند.</li><li><b>بررسی بروزرسانی</b> (در تنظیمات): نسخه جدید برنامه را بررسی می‌کند.</li></ul>
 <h3>۹. رفع مشکل</h3><ul><li>اگر DNS تغییر نکرد: برنامه را با ادمین اجرا و کارت شبکه درست را انتخاب کنید، سپس لاگ را ببینید.</li><li>اگر اینترنت قطع شد: <b>دی ان اس پیش‌فرض</b> را بزنید.</li><li>اگر سایتی باز نشد: DNS دیگری امتحان کنید یا از اسکنر استفاده کنید و مرورگر را ببندید و دوباره باز کنید.</li></ul>
@@ -1270,7 +1273,7 @@ HELP_HTML = {
 <h3>3. Ping</h3><ul><li>Each card shows how long the server takes to answer a real DNS query, refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the DNS query.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
 <h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional. The IPv6 addresses button opens the IPv6 fields.</li></ul>
 <h3>5. Custom DNS and backup</h3><ul><li>Right-click a custom card to delete it.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
-<h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website (or an IP to test its ping and ports) and select the categories to test.</li><li>Start the scan, then pick one of the working servers, listed from lowest ping, and connect. A block page answer is reported as Filtered.</li><li>Results depend on your network and the website at that moment.</li></ul>
+<h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website (or an IP to test its ping and ports) and select the categories to test.</li><li>Start the scan, then pick one of the working servers, listed from lowest ping, and connect. A block page answer is reported as Filtered.</li><li>Use Save site to keep the addresses you use often; click one to scan it again, right-click to delete it.</li><li>Results depend on your network and the website at that moment.</li></ul>
 <h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. Right-click the icon to switch quickly (favorites, recent DNS and Default) or to quit with Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. If encryption fails, Windows may fall back to plain DNS.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
 <h3>8. Sidebar</h3><ul><li><b>Log:</b> activity record, which you can copy.</li><li><b>Update DNS List:</b> downloads the Iranian and Foreign lists from GitHub; your custom servers are kept.</li><li><b>Check for Updates</b> (in Settings): looks for a new app version.</li></ul>
 <h3>9. Troubleshooting</h3><ul><li>DNS not changing: run as administrator, choose the correct adapter, then check the Log.</li><li>No internet: press <b>Default DNS</b>.</li><li>A site will not open: try another DNS or the scanner, then restart your browser.</li></ul>
@@ -1326,6 +1329,7 @@ class IranDNSSwitcher(QMainWindow):
         self.admin_enabled = False
         self.recent_dns = []
         self.favorites = []
+        self.saved_sites = []
         self.ipv6_enabled = False
         self.doh_enabled = False
         self.theme = "Dark"
@@ -3350,6 +3354,8 @@ class IranDNSSwitcher(QMainWindow):
                 self.recent_dns = [n for n in recent if isinstance(n, str)] if isinstance(recent, list) else []
                 favorites = settings.get("favorites", [])
                 self.favorites = [n for n in favorites if isinstance(n, str)] if isinstance(favorites, list) else []
+                sites = settings.get("saved_sites", [])
+                self.saved_sites = [n for n in sites if isinstance(n, str)] if isinstance(sites, list) else []
                 self.admin_enabled = bool(settings.get("run_as_admin", False))
                 self.ipv6_enabled = bool(settings.get("enable_ipv6", False))
                 self.doh_enabled = bool(settings.get("enable_doh", False))
@@ -3375,6 +3381,7 @@ class IranDNSSwitcher(QMainWindow):
                 "run_as_admin": self.admin_enabled,
                 "recent_dns": self.recent_dns,
                 "favorites": self.favorites,
+                "saved_sites": self.saved_sites,
                 "enable_ipv6": self.ipv6_enabled,
                 "enable_doh": self.doh_enabled,
                 "theme": self.theme,
@@ -3887,8 +3894,19 @@ class ScannerDialog(AppPage):
         self.stop_btn.setEnabled(False)
         row.addWidget(self.url_entry, 1)
         row.addWidget(self.scan_btn)
+        self.save_site_btn = make_button(app.tr("Save site"), "soft")
+        self.save_site_btn.clicked.connect(lambda _=False: self.save_site())
+        row.addWidget(self.save_site_btn)
         row.addWidget(self.stop_btn)
         v.addLayout(row)
+
+        self.sites_label = QLabel(app.tr("Saved sites (click to scan, right-click to delete)"))
+        self.sites_label.setObjectName("SectionLabel")
+        v.addWidget(self.sites_label)
+        self.sites_grid = QGridLayout()
+        self.sites_grid.setSpacing(8)
+        v.addLayout(self.sites_grid)
+        self.show_saved_sites()
 
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
@@ -3915,6 +3933,55 @@ class ScannerDialog(AppPage):
 
         self.shim = TextShim(self)
         self.stop_flag = threading.Event()
+
+    # --- saved sites ------------------------------------------------------
+    MAX_SITES = 8
+
+    def save_site(self):
+        app = self.app
+        site = re.sub(r"^https?://", "", self.url_entry.text().strip(), flags=re.I).rstrip("/")
+        if not site or site in app.saved_sites:
+            return
+        if len(app.saved_sites) >= self.MAX_SITES:
+            app.msg_warn(app.tr("Input Error"),
+                         app.tr("You can save up to {count} sites.").format(count=self.MAX_SITES), self)
+            return
+        app.saved_sites.append(site)
+        app.save_settings()
+        self.show_saved_sites()
+
+    def remove_site(self, site):
+        if site in self.app.saved_sites:
+            self.app.saved_sites.remove(site)
+            self.app.save_settings()
+            self.show_saved_sites()
+
+    def scan_site(self, site):
+        if self.scan_btn.isEnabled():      # ignored while a scan is running
+            self.url_entry.setText(site)
+            self.scan_btn.click()
+
+    def show_saved_sites(self):
+        while self.sites_grid.count():
+            old = self.sites_grid.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        for i, site in enumerate(self.app.saved_sites):
+            button = make_button(site, "soft")
+            button.setAutoDefault(False)
+            button.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            button.clicked.connect(lambda _=False, n=site: self.scan_site(n))
+            button.customContextMenuRequested.connect(
+                lambda pos, b=button, n=site: self.show_site_menu(b.mapToGlobal(pos), n))
+            self.sites_grid.addWidget(button, i // 4, i % 4)
+        self.sites_label.setVisible(bool(self.app.saved_sites))
+
+    def show_site_menu(self, global_pos, site):
+        menu = styled_menu(self)
+        action = menu.addAction(self.app.tr("Delete '{name}'").format(name=site))
+        action.triggered.connect(lambda _=False: self.remove_site(site))
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(global_pos)
 
     # --- scan state -------------------------------------------------------
     def begin_scan(self, total):
