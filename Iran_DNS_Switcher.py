@@ -35,7 +35,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QDialog, QFrame, QLabel, QPushButton,
-    QAbstractButton, QButtonGroup, QLineEdit, QComboBox, QPlainTextEdit,
+    QAbstractButton, QButtonGroup, QLineEdit, QComboBox, QPlainTextEdit, QTextBrowser,
     QScrollArea, QStackedWidget, QProgressBar, QMenu, QFileDialog, QSystemTrayIcon,
     QVBoxLayout, QHBoxLayout, QGridLayout, QSizePolicy, QGraphicsOpacityEffect
 )
@@ -65,7 +65,6 @@ TRANSLATIONS = {
         "Log": "لاگ (گزارش)",
         "Update DNS List": "بروزرسانی لیست",
         "Help": "راهنما",
-        "Help file (help.pdf) not found.": "فایل راهنما (help.pdf) در پوشه برنامه یافت نشد.",
         "Help / FAQ": "راهنما / سوالات متداول",
         "1. URL Scanner:": "۱. اسکنر آدرس:",
         "Enter a blocked website URL. The scanner tests all DNS servers and finds the ones that bypass the block.": "آدرس سایت تحریم شده را وارد کنید. اسکنر تمام دی ان اس ها را تست کرده و موردی که تحریم را دور می‌زند پیدا می‌کند.",
@@ -1223,6 +1222,31 @@ class TextShim:
 # =============================================================================
 #  MAIN WINDOW
 # =============================================================================
+# ---------------------------------------------------------------- in-app guide
+HELP_HTML = {
+"Persian": """<h3>۱. شروع کار</h3><ul><li>برنامه پرتابل است و نصب نمی‌خواهد.</li><li>همیشه با دسترسی ادمین اجرا کنید (Run as administrator).</li><li>از دکمه کارت شبکه (با آیکن Wi-Fi) در بالای صفحه DNS، شبکه را ببینید. حالت خودکار معمولاً کافی است؛ اگر درست تشخیص نداد (مثلاً با VPN روشن)، Wi-Fi یا Ethernet را دستی انتخاب کنید.</li></ul>
+<h3>۲. اتصال به DNS</h3><ul><li>دسته‌ها: <b>ایرانی</b>، <b>خارجی</b> و <b>دلخواه</b>.</li><li>روی کارت هر DNS کلیک کنید تا روی شبکه انتخاب‌شده اعمال شود و کش DNS پاک شود.</li><li>برای بازگشت به تنظیمات خودکار (DHCP) دکمه <b>دی ان اس پیش‌فرض</b> کنار دسته‌بندی‌ها را بزنید.</li></ul>
+<h3>۳. پینگ</h3><ul><li>پینگ روی هر کارت نمایش داده می‌شود و خودکار هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به پینگ پاسخ نداده است. ممکن است قطع باشد، یا فقط پینگ را مسدود کرده باشد.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
+<h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است.</li></ul>
+<h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای حذف، روی کارت دلخواه راست‌کلیک کنید.</li><li>در پنجره افزودن، با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
+<h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ از بین DNSهای موفق یکی را انتخاب و به آن وصل شوید.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
+<h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. برای خروج کامل راست‌کلیک و Exit.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. اگر رمزنگاری برقرار نشود، ویندوز ممکن است به حالت عادی برگردد.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
+<h3>۸. نوار کناری</h3><ul><li><b>لاگ:</b> گزارش فعالیت‌ها، با امکان کپی.</li><li><b>بروزرسانی لیست:</b> لیست ایرانی و خارجی را از گیت‌هاب می‌گیرد؛ DNSهای دلخواه شما حفظ می‌شوند.</li><li><b>بررسی بروزرسانی</b> (در تنظیمات): نسخه جدید برنامه را بررسی می‌کند.</li></ul>
+<h3>۹. رفع مشکل</h3><ul><li>اگر DNS تغییر نکرد: برنامه را با ادمین اجرا و کارت شبکه درست را انتخاب کنید، سپس لاگ را ببینید.</li><li>اگر اینترنت قطع شد: <b>دی ان اس پیش‌فرض</b> را بزنید.</li><li>اگر سایتی باز نشد: DNS دیگری امتحان کنید یا از اسکنر استفاده کنید و مرورگر را ببندید و دوباره باز کنید.</li></ul>
+<p>موفق باشید!<br>Mehrshad Asgary</p><p><a href="https://github.com/mehrshadasgary/Iran-DNS-Switcher">github.com/mehrshadasgary/Iran-DNS-Switcher</a></p>""",
+"English": """<h3>1. Getting started</h3><ul><li>The app is portable; no installation is needed.</li><li>Always run it as administrator.</li><li>Check the network adapter button (Wi-Fi icon) at the top of the DNS page. Auto-detect usually works; if it picks the wrong one (e.g. with a VPN on), choose Wi-Fi or Ethernet yourself.</li></ul>
+<h3>2. Connecting to a DNS</h3><ul><li>Categories: <b>Iranian</b>, <b>Foreign</b> and <b>Custom</b>.</li><li>Click a card to apply that DNS to the selected adapter and flush the DNS cache.</li><li>Press <b>Default DNS</b>, next to the category tabs, to return to automatic (DHCP) settings.</li></ul>
+<h3>3. Ping</h3><ul><li>Each card shows its ping, refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the ping. It may be down, or it may just block ping.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
+<h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional.</li></ul>
+<h3>5. Custom DNS and backup</h3><ul><li>Right-click a custom card to delete it.</li><li>In the add window, use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
+<h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website and select the categories to test.</li><li>Start the scan, then pick one of the working servers and connect.</li><li>Results depend on your network and the website at that moment.</li></ul>
+<h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. To quit, right-click the icon and choose Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. If encryption fails, Windows may fall back to plain DNS.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
+<h3>8. Sidebar</h3><ul><li><b>Log:</b> activity record, which you can copy.</li><li><b>Update DNS List:</b> downloads the Iranian and Foreign lists from GitHub; your custom servers are kept.</li><li><b>Check for Updates</b> (in Settings): looks for a new app version.</li></ul>
+<h3>9. Troubleshooting</h3><ul><li>DNS not changing: run as administrator, choose the correct adapter, then check the Log.</li><li>No internet: press <b>Default DNS</b>.</li><li>A site will not open: try another DNS or the scanner, then restart your browser.</li></ul>
+<p>Good luck!<br>Mehrshad Asgary</p><p><a href="https://github.com/mehrshadasgary/Iran-DNS-Switcher">github.com/mehrshadasgary/Iran-DNS-Switcher</a></p>""",
+}
+
+
 class IranDNSSwitcher(QMainWindow):
     ui_call = pyqtSignal(object)
     log_added = pyqtSignal(str)
@@ -1614,14 +1638,15 @@ class IranDNSSwitcher(QMainWindow):
         sb.addWidget(hl)
         sb.addSpacing(6)
 
-        self.help_btn = NavButton("help", "", mini=True)
+        self.help_btn = NavButton("help", "", checkable=True, mini=True)
         self.log_btn = NavButton("file", "", checkable=True, mini=True)
         group.addButton(self.log_btn)
+        group.addButton(self.help_btn)
         self.update_dns_btn = NavButton("refresh", "", mini=True)
         self.reg_text(self.help_btn, "Help")
         self.reg_text(self.log_btn, "Log")
         self.reg_text(self.update_dns_btn, "Update DNS List")
-        self.help_btn.clicked.connect(self.open_help_pdf)
+        self.help_btn.clicked.connect(self.show_help)
         self.log_btn.clicked.connect(self.show_log_window)
         self.update_dns_btn.clicked.connect(self.update_dns_list_from_github)
         for b in (self.help_btn, self.log_btn, self.update_dns_btn):
@@ -2157,21 +2182,38 @@ class IranDNSSwitcher(QMainWindow):
         except (TypeError, RuntimeError):
             pass
 
-    def open_help_pdf(self):
-        """Opens the help.pdf file located in the application directory."""
-        base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
-        pdf_path = os.path.join(base_dir, "help.pdf")
-        self.log(f"Attempting to open help file at: {pdf_path}")
-        if os.path.exists(pdf_path):
-            try:
-                os.startfile(pdf_path)
-                self.log("Help file opened successfully.")
-            except Exception as e:
-                self.log(f"Failed to open help PDF: {e}")
-                self.msg_error(self.tr("Error"), self.tr("Failed to open link:\n{e}").format(e=e))
-        else:
-            self.log("Help file not found.")
-            self.msg_error(self.tr("Error"), self.tr("Help file (help.pdf) not found."))
+    def show_help(self):
+        """Shows the built-in guide; it opens in the language chosen in Settings."""
+        page = AppPage(self)
+        v = QVBoxLayout(page.body)
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(12)
+        head = QLabel()
+        head.setObjectName("H1")
+        lang = Segmented([("English", "English"), ("Persian", "فارسی")])
+        view = QTextBrowser()
+        view.setOpenExternalLinks(True)
+        view.setStyleSheet(
+            f"QTextBrowser {{ background: {PAL['card']}; color: {PAL['text']}; "
+            f"border: 1px solid {PAL['border']}; border-radius: 12px; padding: 14px; font-size: 14px; }}")
+
+        def render(key):
+            rtl = key == "Persian"
+            direction = Qt.LayoutDirection.RightToLeft if rtl else Qt.LayoutDirection.LeftToRight
+            lang.set_current(key)
+            head.setText("راهنمای کامل برنامه" if rtl else "User Guide")
+            view.setLayoutDirection(direction)
+            option = view.document().defaultTextOption()
+            option.setTextDirection(direction)
+            view.document().setDefaultTextOption(option)
+            view.setHtml(HELP_HTML[key])
+
+        lang.changed.connect(render)
+        v.addWidget(head)
+        v.addWidget(lang, 0, Qt.AlignmentFlag.AlignLeft)
+        v.addWidget(view, 1)
+        render(self.language)
+        page.show(self.help_btn)
 
     # ----------------------------------------------------------------- updates
     @staticmethod
