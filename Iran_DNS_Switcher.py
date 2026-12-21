@@ -140,6 +140,7 @@ TRANSLATIONS = {
         "Primary IPv6 (Optional)": "IPv6 اصلی (اختیاری)",
         "Secondary IPv6 (Optional)": "IPv6 دوم (اختیاری)",
         "Save DNS": "ذخیره دی ان اس",
+        "IPv6 addresses (optional)": "آدرس‌های IPv6 (اختیاری)",
         "Backup & Restore:": "پشتیبان‌گیری و بازیابی:",
         "Export JSON": "خروجی JSON",
         "Import JSON": "ورودی JSON",
@@ -1229,8 +1230,8 @@ HELP_HTML = {
 "Persian": """<h3>۱. شروع کار</h3><ul><li>برنامه پرتابل است و نصب نمی‌خواهد.</li><li>برنامه هنگام اجرا خودش دسترسی ادمین می‌خواهد؛ در پنجره ویندوز «Yes» را بزنید.</li><li>از دکمه کارت شبکه (با آیکن Wi-Fi) در بالای صفحه DNS، شبکه را ببینید. حالت خودکار معمولاً کافی است؛ اگر درست تشخیص نداد (مثلاً با VPN روشن)، Wi-Fi یا Ethernet را دستی انتخاب کنید.</li></ul>
 <h3>۲. اتصال به DNS</h3><ul><li>دسته‌ها: <b>ایرانی</b>، <b>خارجی</b> و <b>دلخواه</b>.</li><li>روی کارت هر DNS کلیک کنید تا روی شبکه انتخاب‌شده اعمال شود و کش DNS پاک شود.</li><li>برای بازگشت به تنظیمات خودکار (DHCP) دکمه <b>دی ان اس پیش‌فرض</b> کنار دسته‌بندی‌ها را بزنید.</li></ul>
 <h3>۳. پینگ</h3><ul><li>پینگ روی هر کارت نمایش داده می‌شود و خودکار هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به پینگ پاسخ نداده است. ممکن است قطع باشد، یا فقط پینگ را مسدود کرده باشد.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
-<h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است.</li></ul>
-<h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای حذف، روی کارت دلخواه راست‌کلیک کنید.</li><li>در پنجره افزودن، با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
+<h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است. فیلدهای IPv6 با دکمه «آدرس‌های IPv6» باز می‌شوند.</li></ul>
+<h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای حذف، روی کارت دلخواه راست‌کلیک کنید.</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
 <h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ از بین DNSهای موفق یکی را انتخاب و به آن وصل شوید.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
 <h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. برای خروج کامل راست‌کلیک و Exit.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. اگر رمزنگاری برقرار نشود، ویندوز ممکن است به حالت عادی برگردد.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
 <h3>۸. نوار کناری</h3><ul><li><b>لاگ:</b> گزارش فعالیت‌ها، با امکان کپی.</li><li><b>بروزرسانی لیست:</b> لیست ایرانی و خارجی را از گیت‌هاب می‌گیرد؛ DNSهای دلخواه شما حفظ می‌شوند.</li><li><b>بررسی بروزرسانی</b> (در تنظیمات): نسخه جدید برنامه را بررسی می‌کند.</li></ul>
@@ -1239,8 +1240,8 @@ HELP_HTML = {
 "English": """<h3>1. Getting started</h3><ul><li>The app is portable; no installation is needed.</li><li>The app asks for administrator rights when it starts; choose Yes in the Windows prompt.</li><li>Check the network adapter button (Wi-Fi icon) at the top of the DNS page. Auto-detect usually works; if it picks the wrong one (e.g. with a VPN on), choose Wi-Fi or Ethernet yourself.</li></ul>
 <h3>2. Connecting to a DNS</h3><ul><li>Categories: <b>Iranian</b>, <b>Foreign</b> and <b>Custom</b>.</li><li>Click a card to apply that DNS to the selected adapter and flush the DNS cache.</li><li>Press <b>Default DNS</b>, next to the category tabs, to return to automatic (DHCP) settings.</li></ul>
 <h3>3. Ping</h3><ul><li>Each card shows its ping, refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the ping. It may be down, or it may just block ping.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
-<h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional.</li></ul>
-<h3>5. Custom DNS and backup</h3><ul><li>Right-click a custom card to delete it.</li><li>In the add window, use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
+<h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional. The IPv6 addresses button opens the IPv6 fields.</li></ul>
+<h3>5. Custom DNS and backup</h3><ul><li>Right-click a custom card to delete it.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
 <h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website and select the categories to test.</li><li>Start the scan, then pick one of the working servers and connect.</li><li>Results depend on your network and the website at that moment.</li></ul>
 <h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. To quit, right-click the icon and choose Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. If encryption fails, Windows may fall back to plain DNS.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
 <h3>8. Sidebar</h3><ul><li><b>Log:</b> activity record, which you can copy.</li><li><b>Update DNS List:</b> downloads the Iranian and Foreign lists from GitHub; your custom servers are kept.</li><li><b>Check for Updates</b> (in Settings): looks for a new app version.</li></ul>
@@ -2734,20 +2735,33 @@ class IranDNSSwitcher(QMainWindow):
         primary_ipv6_entry = field("Primary IPv6 (Optional)")
         secondary_ipv6_entry = field("Secondary IPv6 (Optional)")
         v.addWidget(name_entry)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(12)
-        grid.setVerticalSpacing(10)
-        lab4 = QLabel("IPv4")
-        lab4.setObjectName("SectionLabel")
-        lab6 = QLabel("IPv6")
-        lab6.setObjectName("SectionLabel")
-        grid.addWidget(lab4, 0, 0)
-        grid.addWidget(lab6, 0, 1)
-        grid.addWidget(primary_entry, 1, 0)
-        grid.addWidget(primary_ipv6_entry, 1, 1)
-        grid.addWidget(secondary_entry, 2, 0)
-        grid.addWidget(secondary_ipv6_entry, 2, 1)
-        v.addLayout(grid)
+        v.addWidget(primary_entry)
+        v.addWidget(secondary_entry)
+
+        def collapsible(title):
+            """A button that shows or hides an optional section (closed by default)."""
+            text = self.tr(title).rstrip(":")
+            toggle = make_button(f"{text}  ▾", "soft")
+            toggle.setCheckable(True)
+            toggle.setAutoDefault(False)
+            box = QWidget()
+            inner = QVBoxLayout(box)
+            inner.setContentsMargins(0, 0, 0, 0)
+            inner.setSpacing(10)
+            box.hide()
+
+            def flip(is_open):
+                box.setVisible(is_open)
+                toggle.setText(f"{text}  {'▴' if is_open else '▾'}")
+
+            toggle.toggled.connect(flip)
+            v.addWidget(toggle)
+            v.addWidget(box)
+            return inner
+
+        ipv6_box = collapsible("IPv6 addresses (optional)")
+        ipv6_box.addWidget(primary_ipv6_entry)
+        ipv6_box.addWidget(secondary_ipv6_entry)
 
         save_btn = make_button(self.tr("Save DNS"), "primary", "check")
         save_btn.setDefault(True)
@@ -2759,14 +2773,7 @@ class IranDNSSwitcher(QMainWindow):
         v.addSpacing(4)
         v.addWidget(save_btn)
 
-        v.addSpacing(6)
-        hl = QFrame()
-        hl.setObjectName("HLine")
-        v.addWidget(hl)
-        v.addSpacing(2)
-        backup_label = QLabel(self.tr("Backup & Restore:"))
-        backup_label.setObjectName("SectionLabel")
-        v.addWidget(backup_label)
+        backup_box = collapsible("Backup & Restore:")
         actions = QHBoxLayout()
         actions.setSpacing(10)
         export_btn = make_button(self.tr("Export JSON"), "soft", "upload")
@@ -2775,7 +2782,7 @@ class IranDNSSwitcher(QMainWindow):
         import_btn.clicked.connect(self.import_custom_dns)
         actions.addWidget(export_btn, 1)
         actions.addWidget(import_btn, 1)
-        v.addLayout(actions)
+        backup_box.addLayout(actions)
 
         self.add_dns_window = dlg
         dlg.show()
