@@ -6,6 +6,7 @@ import os
 import re
 import json
 import ipaddress
+import certifi
 import ssl
 import socket
 import ctypes
@@ -240,6 +241,9 @@ TRANSLATIONS = {
         "✅ Port {port} is open\n": "✅ پورت {port} باز است\n",
         "❌ Port {port} did not connect\n": "❌ به پورت {port} وصل نشد\n",
         "An IP address needs no DNS": "برای آی‌پی به دی ان اس نیازی نیست",
+        "✅ Works (browser check page)\n": "✅ کار می‌کند (صفحه بررسی مرورگر)\n",
+        "❌ Failed (Invalid certificate)\n": "❌ ناموفق (گواهی امنیتی نامعتبر)\n",
+        "Working DNS: {count} of {total}\n": "دی ان اس موفق: {count} از {total}\n",
         "Scan complete.\n": "اسکن کامل شد.\n",
         "No working DNS found": "دی ان اس فعالی یافت نشد",
         "Primary": "اصلی",
@@ -3443,12 +3447,11 @@ class IranDNSSwitcher(QMainWindow):
         self.url_scanner_window = dlg
         self.working_dns_combo = dlg.combo
         self.connect_working_btn = dlg.connect_btn
-        self.stop_scan_flag = False
         dlg.scan_btn.clicked.connect(lambda: self.start_url_scan(dlg.url_entry.text(), dlg))
         dlg.url_entry.returnPressed.connect(dlg.scan_btn.click)
         dlg.stop_btn.clicked.connect(self.stop_url_scan)
         dlg.connect_btn.clicked.connect(self.connect_from_scanner)
-        dlg.finished.connect(lambda: setattr(self, "stop_scan_flag", True))
+        dlg.finished.connect(lambda: dlg.stop_flag.set())
         dlg.show(self.url_scanner_btn)
         dlg.url_entry.setFocus()
 
@@ -3472,7 +3475,9 @@ class IranDNSSwitcher(QMainWindow):
 
     def stop_url_scan(self):
         """Sets the flag to stop the scanning process immediately."""
-        self.stop_scan_flag = True
+        dlg = getattr(self, "url_scanner_window", None)
+        if dlg is not None:
+            dlg.stop_flag.set()
 
     def start_url_scan(self, url, dlg):
         url = url.strip()
@@ -3496,11 +3501,11 @@ class IranDNSSwitcher(QMainWindow):
             self.msg_warn(self.tr("Selection Error"), self.tr("Please select at least one DNS category to scan."), dlg)
             return
 
-        self.stop_scan_flag = False
+        dlg.stop_flag = threading.Event()
         dlg.begin_scan(len(servers_to_test))
         threading.Thread(target=self._scan_url_threaded, args=(url, dlg, servers_to_test), daemon=True).start()
 
-    def _check_ip(self, ip, text_box):
+    def _check_ip(self, ip, text_box, dlg):
         """Pings an IP address and checks whether its web ports accept a connection."""
         def show(message):
             self.ui(text_box.insert, "end", message)
@@ -3511,7 +3516,7 @@ class IranDNSSwitcher(QMainWindow):
             return
         show(self.tr("Ping: {ping}\n").format(ping=self.ping_dns_server(ip)[1]))
         for port in (443, 80):
-            if getattr(self, "stop_scan_flag", False):
+            if dlg.stop_flag.is_set():
                 return
             try:
                 with socket.create_connection((ip, port), timeout=4):
@@ -3535,7 +3540,7 @@ class IranDNSSwitcher(QMainWindow):
         target_ip = parse_ip(url)
         try:
             if target_ip:   # an IP needs no DNS, so test it directly
-                self._check_ip(target_ip, text_box)
+                self._check_ip(target_ip, text_box, dlg)
                 return
 
             if not url.startswith(("http://", "https://")):
@@ -3552,7 +3557,7 @@ class IranDNSSwitcher(QMainWindow):
 
             for _idx, (name, ips) in enumerate(servers_to_test.items()):
                 self.ui(dlg.set_progress, _idx, len(servers_to_test))
-                if getattr(self, 'stop_scan_flag', False):
+                if dlg.stop_flag.is_set():
                     self.ui(lambda: text_box.insert("end", self.tr("⚠️ Scan stopped by user.\n")))
                     break
 
@@ -3569,7 +3574,7 @@ class IranDNSSwitcher(QMainWindow):
                     max_redirects = 3
                     
                     while redirect_count <= max_redirects:
-                        if getattr(self, 'stop_scan_flag', False):
+                        if dlg.stop_flag.is_set():
                             break
 
                         resolved_ips = resolve_a(current_domain, primary_ip)
@@ -3585,12 +3590,11 @@ class IranDNSSwitcher(QMainWindow):
                             site_ping = self.ping_dns_server(test_ip)[1]
                             self.ui(lambda ip=test_ip, ms=site_ping: text_box.insert("end", self.tr("[{ip}, ping: {ping}] ").format(ip=ip, ping=ms)))
                             try:
-                                if getattr(self, 'stop_scan_flag', False):
+                                if dlg.stop_flag.is_set():
                                     break
 
                                 context = ssl.create_default_context()
-                                context.check_hostname = False
-                                context.verify_mode = ssl.CERT_NONE
+                                context.load_verify_locations(certifi.where())
                                 
                                 with socket.create_connection((test_ip, 443), timeout=4) as sock:
                                     with context.wrap_socket(sock, server_hostname=current_domain) as ssock:
@@ -3606,7 +3610,12 @@ class IranDNSSwitcher(QMainWindow):
                                         
                                         responseBytes = b""
                                         while True:
-                                            chunk = ssock.recv(4096)
+                                            try:
+                                                chunk = ssock.recv(4096)
+                                            except socket.timeout:
+                                                if responseBytes:
+                                                    break
+                                                raise
                                             if not chunk:
                                                 break
                                             responseBytes += chunk
@@ -3618,6 +3627,11 @@ class IranDNSSwitcher(QMainWindow):
                                         
                                         if "10.10.34." in response:   # the block page itself
                                             self.ui(lambda: text_box.insert("end", self.tr("❌ Filtered (block page IP: {ip})\n").format(ip="10.10.34.x")))
+                                            break
+
+                                        if "cf-mitigated: challenge" in response.lower():
+                                            self.ui(lambda: text_box.insert("end", self.tr("✅ Works (browser check page)\n")))
+                                            working_servers.append(name)
                                             break
 
                                         if any(code in status_line for code in ["200", "201", "202"]):
@@ -3654,6 +3668,9 @@ class IranDNSSwitcher(QMainWindow):
                                             self.ui(lambda sl=status_line: text_box.insert("end", self.tr("⚠️ Reached, but: {status}\n").format(status=sl)))
                                             break
                                             
+                            except ssl.SSLCertVerificationError:
+                                self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Invalid certificate)\n")))
+                                break
                             except socket.timeout:
                                 self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Timeout)\n")))
                                 break
@@ -3665,7 +3682,7 @@ class IranDNSSwitcher(QMainWindow):
                             break
                             
                     else:
-                        if not getattr(self, 'stop_scan_flag', False):
+                        if not dlg.stop_flag.is_set():
                             self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Too many redirects)\n")))
                         
                 except socket.timeout:
@@ -3676,7 +3693,7 @@ class IranDNSSwitcher(QMainWindow):
                 self.ui(text_box.see, "end")
 
             self.ui(dlg.set_progress, len(servers_to_test), len(servers_to_test))
-            if not getattr(self, 'stop_scan_flag', False):
+            if not dlg.stop_flag.is_set():
                 self.ui(lambda: text_box.insert("end", "-"*45 + "\n" + self.tr("Scan complete.\n")))
 
         except Exception as e:
@@ -3685,6 +3702,8 @@ class IranDNSSwitcher(QMainWindow):
             ranked = []
             try:
                 ranked = self._rank_by_ping(working_servers, servers_to_test)
+                self.ui(text_box.insert, "end", self.tr("Working DNS: {count} of {total}\n").format(
+                    count=len(ranked), total=len(servers_to_test))) if not target_ip else None
                 if ranked:
                     report = self.tr("Ping of working DNS (lowest first):\n")
                     report += "".join(f"  {i}. {name}: {ping}\n" for i, (name, ping) in enumerate(ranked, 1))
@@ -3765,6 +3784,7 @@ class ScannerDialog(AppPage):
         v.addLayout(actions)
 
         self.shim = TextShim(self)
+        self.stop_flag = threading.Event()
 
     # --- scan state -------------------------------------------------------
     def begin_scan(self, total):
