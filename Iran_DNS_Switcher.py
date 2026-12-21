@@ -1,414 +1,1290 @@
-                                                                                      # Iran DNS Changer version 2.7
+# Iran DNS Switcher  v2.7  -  PyQt6 redesign
 
 # --- Imports ---
-import customtkinter as ctk
-from tkinter import messagebox, filedialog
-import tkinter 
-
-import subprocess
 import sys
-import ctypes
 import os
-import webbrowser
 import re
-import requests
-import threading
 import json
-from datetime import datetime
-import concurrent.futures
-
-import winreg
-from PIL import Image
-import pystray
-
-import socket
-import urllib.parse
 import ssl
+import socket
+import ctypes
+import threading
+import subprocess
+import tempfile
+import webbrowser
+import weakref
+import urllib.parse
+import concurrent.futures
+from datetime import datetime
 
-class IranDNSSwitcher:
+import requests
+
+try:
+    import winreg
+except ImportError:          # non-Windows (the app itself is Windows-only)
+    winreg = None
+
+from PyQt6.QtCore import (
+    Qt, QObject, QTimer, QSize, QPoint, QRectF, QByteArray, QPropertyAnimation,
+    QEasingCurve, pyqtSignal, pyqtProperty
+)
+from PyQt6.QtGui import (
+    QIcon, QPixmap, QPainter, QColor, QFont, QPen, QBrush, QLinearGradient,
+    QAction, QActionGroup, QTextCharFormat, QTextCursor, QGuiApplication
+)
+from PyQt6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QDialog, QFrame, QLabel, QPushButton,
+    QAbstractButton, QButtonGroup, QLineEdit, QComboBox, QPlainTextEdit,
+    QScrollArea, QStackedWidget, QProgressBar, QMenu, QFileDialog, QSystemTrayIcon,
+    QVBoxLayout, QHBoxLayout, QGridLayout, QSizePolicy
+)
+from PyQt6.QtSvg import QSvgRenderer
+
+APP_TITLE = "Iran DNS Switcher"
+
+# =============================================================================
+#  TRANSLATIONS  (original dictionary, unchanged)
+# =============================================================================
+TRANSLATIONS = {
+    "Persian": {
+        "Fast & Easy DNS Configuration for Iran": "تنظیم سریع و آسان دی ان اس برای ایران",
+        "Ready to change DNS": "آماده برای تغییر دی ان اس",
+        "Show Current DNS": "نمایش دی ان اس فعلی",
+        "Ping Current DNS": "پینگ دی ان اس فعلی",
+        "Ping All DNS": "پینگ تمام دی ان اس ها",
+        "Add Custom DNS": "افزودن دی ان اس دلخواه",
+        "Select DNS Provider:": "انتخاب ارائه‌دهنده دی ان اس:",
+        "Iranian": "ایرانی",
+        "Foreign": "خارجی",
+        "Custom": "دلخواه",
+        "Default DNS": "دی ان اس پیش‌فرض",
+        "Network": "شبکه",
+        "URL Scanner": "اسکنر آدرس (URL)",
+        "Settings": "تنظیمات",
+        "Log": "لاگ (گزارش)",
+        "Update DNS List": "بروزرسانی لیست",
+        "Help": "راهنما",
+        "Help file (help.pdf) not found.": "فایل راهنما (help.pdf) در پوشه برنامه یافت نشد.",
+        "Help / FAQ": "راهنما / سوالات متداول",
+        "1. URL Scanner:": "۱. اسکنر آدرس:",
+        "Enter a blocked website URL. The scanner tests all DNS servers and finds the ones that bypass the block.": "آدرس سایت تحریم شده را وارد کنید. اسکنر تمام دی ان اس ها را تست کرده و موردی که تحریم را دور می‌زند پیدا می‌کند.",
+        "2. DoH (DNS over HTTPS):": "۲. پروتکل DoH:",
+        "Encrypts your DNS requests. This increases privacy and helps bypass deep packet inspection (DPI). Recommended for Windows 11+.": "درخواست‌های دی ان اس شما را رمزنگاری می‌کند. این کار امنیت را افزایش داده و به دور زدن فیلترینگ پیشرفته (DPI) کمک می‌کند. (پیشنهاد برای ویندوز ۱۱+)",
+        "3. IPv6 Anti-Leak:": "۳. جلوگیری از نشت IPv6:",
+        "If enabled without custom IPv6 servers, it blocks IPv6 traffic to prevent your real ISP DNS from leaking.": "اگر فعال باشد و آی‌پی نسخه ۶ وارد نکرده باشید، ترافیک IPv6 را مسدود می‌کند تا از نشت دی ان اس اصلی اینترنت شما جلوگیری شود.",
+        "4. Network Selection:": "۴. انتخاب شبکه:",
+        "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter from the 'Network' menu.": "اگر تشخیص خودکار به دلیل روشن بودن VPN و... کار نکرد، کارت شبکه خود (وای‌فای یا لن) را به صورت دستی از منوی 'شبکه' انتخاب کنید.",
+        "Run on Windows Startup": "اجرا هنگام روشن شدن ویندوز",
+        "Minimize to System Tray": "کوچک کردن در System Tray",
+        "Enable IPv6 Support": "فعال‌سازی پشتیبانی IPv6",
+        "Enable DoH (Windows 11+)": "فعال‌سازی DoH (ویندوز ۱۱ به بالا)",
+        "Theme": "پوسته",
+        "Dark": "تاریک",
+        "Light": "روشن",
+        "Language": "زبان",
+        "English": "انگلیسی (English)",
+        "Persian": "فارسی",
+        "Contact Me": "ارتباط با من",
+        "Developed by Mehrshad Asgary": "توسعه یافته توسط مهرشاد عسگری",
+        "Auto-detect (Default)": " خودکار (پیش‌فرض)",
+        "No interfaces found": "هیچ شبکه‌ای یافت نشد",
+        "No DNS servers in '{category}' category.": "هیچ دی ان اس در دسته '{category}' یافت نشد.",
+        "Application Log": "لاگ برنامه",
+        "Copy to Clipboard": "کپی در کلیپ‌بورد",
+        "Close": "بستن",
+        "Copied": "کپی شد",
+        "Log content has been copied to the clipboard.": "محتوای لاگ در کلیپ‌بورد کپی شد.",
+        "Checking for updates...": "در حال بررسی بروزرسانی...",
+        "New update is available.": "بروزرسانی جدید در دسترس است.",
+        "Update Available": "بروزرسانی جدید",
+        "A new version ({latest_version}) is available!\n\nYou are currently using version {current_version}.\n\nWould you like to go to the download page?": "یک نسخه جدید ({latest_version}) در دسترس است!\n\nشما در حال استفاده از نسخه {current_version} هستید.\n\nآیا مایلید به صفحه دانلود بروید؟",
+        "Application is up to date.": "برنامه بروز است.",
+        "This will fetch the latest DNS list from GitHub. Your custom DNS entries will not be affected.\n\nDo you want to continue?": "این کار جدیدترین لیست دی ان اس را از گیت‌هاب دریافت می‌کند. دی ان اس‌های دلخواه شما تغییری نخواهند کرد.\n\nآیا مایل به ادامه هستید؟",
+        "Updating DNS list from GitHub...": "در حال بروزرسانی لیست دی ان اس از گیت‌هاب...",
+        "Update Error": "خطا در بروزرسانی",
+        "The fetched DNS list from GitHub is empty or has an invalid format.": "لیست دی ان اس دریافت شده از گیت‌هاب خالی است یا فرمت نامعتبری دارد.",
+        "A network error occurred while fetching the DNS list:\n\n{e}": "خطای شبکه هنگام دریافت لیست دی ان اس:\n\n{e}",
+        "An unexpected error occurred:\n\n{e}": "خطای غیرمنتظره‌ای رخ داد:\n\n{e}",
+        "✓ DNS list updated successfully!": "✓ لیست دی ان اس با موفقیت بروز شد!",
+        "Update Complete": "بروزرسانی تکمیل شد",
+        "The DNS list has been successfully updated from GitHub.": "لیست دی ان اس با موفقیت از گیت‌هاب بروزرسانی شد.",
+        "Delete '{name}'": "حذف '{name}'",
+        "Pinging all DNS servers...": "در حال پینگ تمام دی ان اس ها...",
+        "Pinging {name}...": "در حال پینگ {name}...",
+        "All DNS Ping Results": "نتایج پینگ تمام دی ان اس ها",
+        "Ping Results (Sorted by Latency):": "نتایج پینگ (مرتب شده بر اساس سرعت):",
+        "DNS Name": "نام دی ان اس",
+        "Primary IP": "آی‌پی اصلی",
+        "Latency": "تاخیر",
+        "Connect to Fastest: {name}": "اتصال به سریع‌ترین: {name}",
+        "Ping test complete. Results are ready.": "تست پینگ کامل شد. نتایج آماده است.",
+        "Error": "خطا",
+        "An error occurred. Could not find the details for '{name}' to apply the settings.": "خطایی رخ داد. اطلاعات '{name}' برای اعمال تنظیمات یافت نشد.",
+        "Pinging current DNS...": "در حال پینگ دی ان اس فعلی...",
+        "Ping Failed": "پینگ ناموفق",
+        "Could not determine the current DNS server to ping.": "دی ان اس فعلی برای گرفتن پینگ شناسایی نشد.",
+        "Ping failed: No current DNS found.": "خطا در پینگ: دی ان اس فعلی یافت نشد.",
+        "Current DNS Ping": "پینگ دی ان اس فعلی",
+        "Ping result for {ip}:\n\n{display}": "نتیجه پینگ برای {ip}:\n\n{display}",
+        "Ping for {ip}: {display}": "پینگ برای {ip}: {display}",
+        "Failed to open link:\n{e}": "باز کردن لینک ناموفق بود:\n{e}",
+        "Failed to run as administrator": "اجرا به عنوان ادمین ناموفق بود",
+        "Network Error": "خطای شبکه",
+        "Could not determine the default route interface. Please check your internet connection.": "کارت شبکه پیش‌فرض شناسایی نشد. لطفاً اتصال اینترنت خود را بررسی کنید.",
+        "Network Interface Error": "خطای کارت شبکه",
+        "Manage Custom DNS": "مدیریت دی ان اس دلخواه",
+        "Enter Custom DNS Servers:": "سرورهای دی ان اس دلخواه خود را وارد کنید:",
+        "Custom DNS Name (e.g., My DNS)": "نام دی ان اس (مثال: My DNS)",
+        "Primary IPv4 (e.g., 8.8.8.8)": "IPv4 اصلی (مثال: 8.8.8.8)",
+        "Secondary IPv4 (Optional)": "IPv4 دوم (اختیاری)",
+        "Primary IPv6 (Optional)": "IPv6 اصلی (اختیاری)",
+        "Secondary IPv6 (Optional)": "IPv6 دوم (اختیاری)",
+        "Save DNS": "ذخیره دی ان اس",
+        "Backup & Restore:": "پشتیبان‌گیری و بازیابی:",
+        "Export JSON": "خروجی JSON",
+        "Import JSON": "ورودی JSON",
+        "Export": "خروجی",
+        "No custom DNS servers found to export.": "هیچ دی ان اس دلخواهی برای گرفتن خروجی یافت نشد.",
+        "Export Custom DNS": "گرفتن خروجی از دی ان اس",
+        "Export Successful": "خروجی موفقیت‌آمیز",
+        "Custom DNS successfully exported to:\n{path}": "دی ان اس‌های دلخواه با موفقیت استخراج شدند به:\n{path}",
+        "Export Failed": "خطا در خروجی",
+        "Failed to export custom DNS:\n{e}": "خطا در گرفتن خروجی دی ان اس:\n{e}",
+        "Import Custom DNS": "وارد کردن دی ان اس",
+        "Import Successful": "ورود موفقیت‌آمیز",
+        "Successfully imported {count} new DNS entries.": "تعداد {count} دی ان اس جدید با موفقیت اضافه شد.",
+        "Import Info": "اطلاعات ورود",
+        "No new DNS entries were found. All entries in the file already exist.": "دی ان اس جدیدی یافت نشد. همه موارد از قبل وجود دارند.",
+        "Import Failed": "خطا در ورود",
+        "Failed to import custom DNS. Ensure it's a valid JSON file.\nError: {e}": "خطا در وارد کردن دی ان اس. مطمئن شوید فایل JSON معتبر است.\nخطا: {e}",
+        "Input Error": "خطای ورودی",
+        "Primary IP (IPv4 or IPv6) cannot be empty.": "وارد کردن حداقل یک آی‌پی اصلی (IPv4 یا IPv6) الزامی است.",
+        "Primary IPv4 field cannot be empty.": "فیلد IPv4 اصلی نمی‌تواند خالی باشد.",
+        "Invalid IP": "آی‌پی نامعتبر",
+        "The primary IPv4 address '{ip}' is not valid.": "آدرس IPv4 اصلی '{ip}' معتبر نیست.",
+        "The secondary IPv4 address '{ip}' is not valid.": "آدرس IPv4 دوم '{ip}' معتبر نیست.",
+        "The primary IPv6 address '{ip}' is not valid.": "آدرس IPv6 اصلی '{ip}' معتبر نیست.",
+        "The secondary IPv6 address '{ip}' is not valid.": "آدرس IPv6 دوم '{ip}' معتبر نیست.",
+        "DNS Exists": "دی ان اس موجود است",
+        "A DNS with the name '{name}' already exists in Custom DNS.": "یک دی ان اس با نام '{name}' در لیست دلخواه از قبل وجود دارد.",
+        "Success": "موفقیت",
+        "DNS '{name}' has been added to the list.": "دی ان اس '{name}' با موفقیت به لیست اضافه شد.",
+        "Confirm Deletion": "تایید حذف",
+        "Are you sure you want to delete '{name}'?": "آیا مطمئن هستید که می‌خواهید '{name}' را حذف کنید؟",
+        "Administrator Access Required": "نیاز به دسترسی ادمین (Administrator)",
+        "This application needs administrator privileges to change DNS settings.\n\nWould you like to restart as administrator?": "این برنامه برای تغییر تنظیمات دی ان اس نیاز به دسترسی ادمین دارد.\n\nآیا مایلید برنامه را به عنوان ادمین مجددا راه‌اندازی کنید؟",
+        "✗ Error: No active network interface found": "✗ خطا: کارت شبکه فعالی یافت نشد",
+        "Changing to {name} for '{interface}'...": "در حال تغییر به {name} برای '{interface}'...",
+        "✓ DNS for '{interface}' set to Default (DHCP)": "✓ دی ان اس '{interface}' به پیش‌فرض تغییر کرد",
+        "DNS successfully set to Default (DHCP) for interface '{interface}'": "دی ان اس با موفقیت برای کارت شبکه '{interface}' به حالت پیش‌فرض (DHCP) تنظیم شد",
+        "✓ DNS for '{interface}' changed to {name}": "✓ دی ان اس '{interface}' به {name} تغییر یافت",
+        "DNS successfully changed to {name} for interface '{interface}'\n\nIPv4: {ip}": "دی ان اس با موفقیت به {name} برای کارت شبکه '{interface}' تغییر یافت\n\nIPv4: {ip}",
+        "\n(IPv6 Blocked to prevent DNS Leak)": "\n(برای جلوگیری از نشت، IPv6 مسدود شد)",
+        "\n\n🔒 DoH Enforced (Encrypted Connection)": "\n\n🔒 اتصال DoH فعال است (اتصال رمزنگاری شده)",
+        "✗ Unexpected error during DNS change": "✗ خطای غیرمنتظره هنگام تغییر دی ان اس",
+        "An unexpected error occurred during DNS change:\n{e}": "خطای غیرمنتظره در حین تغییر دی ان اس رخ داد:\n{e}",
+        "Current DNS Servers for '{interface}':\n\n": "دی ان اس های فعلی برای '{interface}':\n\n",
+        "IPv4 Servers:\n": "سرورهای IPv4:\n",
+        "  • {label}: {ip}{doh}\n": "  • {label}: {ip}{doh}\n",
+        "IPv6 Servers:\n": "سرورهای IPv6:\n",
+        "DNS servers configured automatically through DHCP or no static DNS specified.\n\n": "سرورهای دی ان اس روی حالت خودکار (DHCP) هستند یا دی ان اس ثابتی ثبت نشده است.\n\n",
+        "🔒 DoH Status: Active (Encrypted HTTPS connection)\n": "🔒 وضعیت DoH: فعال (اتصال رمزنگاری شده HTTPS)\n",
+        "Current DNS Status": "وضعیت فعلی دی ان اس",
+        "Failed to get DNS information:\n{e}": "خطا در دریافت اطلاعات دی ان اس:\n{e}",
+        "Confirm Exit": "تایید خروج",
+        "Are you sure you want to exit?": "آیا مطمئن هستید که می‌خواهید خارج شوید؟",
+        "Registry Error": "خطای ریجستری",
+        "Failed to add to startup:\n{e}": "خطا در اضافه کردن به استارتاپ:\n{e}",
+        "Failed to remove from startup:\n{e}": "خطا در حذف از استارتاپ:\n{e}",
+        "Sanction Bypass Scanner": "اسکنر دور زدن تحریم‌ها",
+        "Find Working DNS for Restricted Websites": "یافتن دی ان اس فعال برای سایت‌های تحریم شده",
+        "Iranian DNS": "دی ان اس ایرانی",
+        "Foreign DNS": "دی ان اس خارجی",
+        "Custom DNS": "دی ان اس دلخواه",
+        "Website URL (e.g., spotify.com)": "آدرس سایت (مثال: spotify.com)",
+        "Stop": "توقف",
+        "Scan": "اسکن",
+        "Waiting for scan...": "منتظر اسکن...",
+        "Connect to Selected": "اتصال به انتخاب شده",
+        "Please enter a valid URL.": "لطفاً یک آدرس سایت معتبر وارد کنید.",
+        "Selection Error": "خطای انتخاب",
+        "Please select at least one DNS category to scan.": "لطفاً حداقل یک دسته دی ان اس را برای اسکن انتخاب کنید.",
+        "Scanning...": "در حال اسکن...",
+        "Target Domain": "دامنه هدف",
+        "⚠️ Scan stopped by user.\n": "⚠️ اسکن توسط کاربر متوقف شد.\n",
+        "Testing {name} ... ": "در حال تست {name} ... ",
+        "❌ Blocked (Access Denied by Firewall)\n": "❌ مسدود شده (رد دسترسی توسط فایروال)\n",
+        "✅ Works ({status})\n": "✅ کار میکند ({status})\n",
+        "✅ Works (Internal Redirect)\n": "✅ کار میکند (تغییر مسیر داخلی)\n",
+        "⚠️ Redirected without Location header.\n": "⚠️ ریدایرکت بدون هدر Location.\n",
+        "❌ Blocked ({status})\n": "❌ مسدود شده ({status})\n",
+        "⚠️ Reached, but: {status}\n": "⚠️ سایت در دسترس بود، اما: {status}\n",
+        "❌ Failed (Timeout)\n": "❌ ناموفق (تایم‌اوت)\n",
+        "❌ Failed (Connection Error)\n": "❌ ناموفق (خطای اتصال)\n",
+        "❌ Domain Resolution Failed\n": "❌ خطا در تشخیص دامنه\n",
+        "❌ DNS Error\n": "❌ خطای دی ان اس\n",
+        "❌ Failed (Too many redirects)\n": "❌ ناموفق (تغییر مسیر بیش از حد)\n",
+        "❌ Timeout (nslookup)\n": "❌ تایم‌اوت (nslookup)\n",
+        "❌ Error: {e}\n": "❌ خطا: {e}\n",
+        "Scan complete.\n": "اسکن کامل شد.\n",
+        "No working DNS found": "دی ان اس فعالی یافت نشد",
+        "Primary": "اصلی",
+        "Secondary": "دوم",
+        "Cut": "برش",
+        "Copy": "کپی",
+        "Paste": "چسباندن"
+    }
+}
+
+
+# Extra strings used by the redesigned interface
+TRANSLATIONS["Persian"].update({
+    "DNS": "دی ان اس",
+    "Show App": "نمایش برنامه",
+    "Exit": "خروج",
+    "OK": "تایید",
+    "Yes": "بله",
+    "No": "خیر",
+    "Cancel": "انصراف",
+    "General": "عمومی",
+    "Connection": "اتصال",
+    "Appearance": "ظاهر برنامه",
+    "About": "درباره برنامه",
+    "Check for Updates": "بررسی بروزرسانی",
+    "Loading...": "در حال بارگذاری...",
+    "Network Adapter": "کارت شبکه",
+    "Launch automatically when you sign in to Windows": "اجرای خودکار برنامه هنگام ورود به ویندوز",
+    "Keep running in the system tray when the window is closed": "با بستن پنجره، برنامه در System Tray در حال اجرا می‌ماند",
+    "Select the categories to scan": "دسته‌هایی که باید اسکن شوند را انتخاب کنید",
+    "No custom DNS yet": "هنوز دی ان اس دلخواهی اضافه نشده است",
+    "Add your own DNS servers and switch to them with one click.": "دی ان اس‌های خودتان را اضافه کنید و با یک کلیک به آن‌ها متصل شوید.",
+    "Fastest": "سریع‌ترین",
+    "Click a card to apply that DNS": "برای اعمال هر دی ان اس روی کارت آن کلیک کنید",
+    "Right-click a custom DNS to delete it": "برای حذف دی ان اس دلخواه روی آن راست‌کلیک کنید",
+    "Version": "نسخه",
+    "Name": "نام",
+})
+
+# =============================================================================
+#  THEME / PALETTES
+# =============================================================================
+PALETTES = {
+    "Dark": dict(
+        bg="#0D0F14", sidebar="#11141B", card="#1A1E28", card_hover="#212634",
+        input_bg="#10131A", border="#262B38", border_strong="#394056",
+        text="#E8EBF2", muted="#98A1B6", faint="#5F687D",
+        primary="#6D6FF6", primary_hover="#8284F8", on_primary="#FFFFFF",
+        success="#34D399", warning="#FBBF24", error="#F87171",
+        cat_Iranian="#F43F5E", cat_Foreign="#A78BFA", cat_Custom="#22D3EE",
+        auto="#94A3B8",
+    ),
+    "Light": dict(
+        bg="#F3F4F8", sidebar="#FFFFFF", card="#FFFFFF", card_hover="#F6F7FB",
+        input_bg="#F6F7FB", border="#E2E5EE", border_strong="#C8CFDF",
+        text="#141824", muted="#5A6479", faint="#98A0B3",
+        primary="#4F46E5", primary_hover="#6366F1", on_primary="#FFFFFF",
+        success="#059669", warning="#B45309", error="#DC2626",
+        cat_Iranian="#E11D48", cat_Foreign="#7C3AED", cat_Custom="#0891B2",
+        auto="#64748B",
+    ),
+}
+PAL = dict(PALETTES["Dark"])
+THEME_NAME = "Dark"
+CATEGORIES = ["Iranian", "Foreign", "Custom"]
+
+
+def hex_rgb(h):
+    h = h.lstrip("#")
+    return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+
+
+def alpha(h, pct):
+    r, g, b = hex_rgb(h)
+    return f"rgba({r},{g},{b},{pct}%)"
+
+
+def mix(h1, h2, t):
+    a, b = hex_rgb(h1), hex_rgb(h2)
+    return QColor(*[int(a[i] + (b[i] - a[i]) * t) for i in range(3)])
+
+
+def lighten_hex(h, factor=0.15):
+    r, g, b = hex_rgb(h)
+    return "#{:02x}{:02x}{:02x}".format(*[min(255, int(v + (255 - v) * factor)) for v in (r, g, b)])
+
+
+def repolish(w):
+    w.style().unpolish(w)
+    w.style().polish(w)
+    w.update()
+
+
+# =============================================================================
+#  VECTOR ICONS  (24x24 stroke icons rendered through QtSvg, DPI aware)
+# =============================================================================
+ICON_PATHS = {
+    "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.6 2.5 4 5.6 4 9s-1.4 6.5-4 9c-2.6-2.5-4-5.6-4-9s1.4-6.5 4-9z"/>',
+    "search": '<circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/>',
+    "wifi": '<path d="M2.5 9a15 15 0 0 1 19 0"/><path d="M5.8 12.6a10 10 0 0 1 12.4 0"/><path d="M9.2 16a5 5 0 0 1 5.6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/>',
+    "sliders": '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+    "help": '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1 1-1.1 1.8"/><circle cx="12" cy="17" r="1" fill="currentColor"/>',
+    "file": '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h6"/>',
+    "refresh": '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+    "activity": '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
+    "zap": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+    "plus": '<path d="M12 5v14M5 12h14"/>',
+    "eye": '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    "trash": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
+    "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
+    "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    "x": '<path d="M6 6l12 12M18 6L6 18"/>',
+    "upload": '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
+    "download": '<path d="M12 4v12M7 11l5 5 5-5M4 20h16"/>',
+    "server": '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7" cy="7.5" r="1" fill="currentColor"/><circle cx="7" cy="16.5" r="1" fill="currentColor"/>',
+    "play": '<path d="M7 4.5l12 7.5-12 7.5z"/>',
+    "stop": '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+    "shield": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    "lock": '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    "info": '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.8" r="1" fill="currentColor"/>',
+    "alert": '<path d="M12 3.5L2.5 20h19z"/><path d="M12 10v5"/><circle cx="12" cy="17.6" r="1" fill="currentColor"/>',
+    "x-circle": '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+    "check-circle": '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8L16.2 9.5"/>',
+    "chevron-down": '<path d="M6 9l6 6 6-6"/>',
+    "external": '<path d="M7 17L17 7M9 7h8v8"/>',
+    "reset": '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
+    "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/>',
+    "dot": '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
+}
+_PIXMAP_CACHE = {}
+
+
+def make_pixmap(name, color, size=20, stroke=1.9):
+    key = (name, color, size, stroke)
+    pm = _PIXMAP_CACHE.get(key)
+    if pm is not None:
+        return pm
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+           f'stroke="{color}" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round">'
+           f'{ICON_PATHS[name].replace("currentColor", color)}</svg>')
+    dpr = 2.0
+    pm = QPixmap(int(size * dpr), int(size * dpr))
+    pm.fill(Qt.GlobalColor.transparent)
+    pm.setDevicePixelRatio(dpr)
+    painter = QPainter(pm)
+    QSvgRenderer(QByteArray(svg.encode("utf-8"))).render(painter, QRectF(0, 0, size, size))
+    painter.end()
+    _PIXMAP_CACHE[key] = pm
+    return pm
+
+
+def svg_icon(name, color, size=20):
+    return QIcon(make_pixmap(name, color, size))
+
+
+# Icons that must follow the theme: (weakref(widget), name, colour-key, size)
+_ICON_BINDINGS = []
+
+
+def bind_icon(widget, name, ckey="text", size=18):
+    """Sets an icon on a QPushButton / QLabel and re-colours it on theme change."""
+    _apply_bound_icon(widget, name, ckey, size)
+    _ICON_BINDINGS.append((weakref.ref(widget), name, ckey, size))
+
+
+def _apply_bound_icon(widget, name, ckey, size):
+    color = PAL.get(ckey, ckey)
+    if isinstance(widget, QLabel):
+        widget.setPixmap(make_pixmap(name, color, size))
+    else:
+        widget.setIcon(svg_icon(name, color, size))
+        widget.setIconSize(QSize(size, size))
+
+
+def refresh_bound_icons():
+    alive = []
+    for ref, name, ckey, size in _ICON_BINDINGS:
+        w = ref()
+        if w is None:
+            continue
+        try:
+            _apply_bound_icon(w, name, ckey, size)
+            alive.append((ref, name, ckey, size))
+        except RuntimeError:     # C++ object already deleted
+            pass
+    _ICON_BINDINGS[:] = alive
+
+
+def make_brand_pixmap(size=64):
+    """App logo: gradient rounded square with a globe."""
+    dpr = 2.0
+    pm = QPixmap(int(size * dpr), int(size * dpr))
+    pm.fill(Qt.GlobalColor.transparent)
+    pm.setDevicePixelRatio(dpr)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    grad = QLinearGradient(0, 0, size, size)
+    grad.setColorAt(0.0, QColor("#F43F5E"))
+    grad.setColorAt(1.0, QColor("#7C3AED"))
+    p.setBrush(QBrush(grad))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.27, size * 0.27)
+    inner = size * 0.58
+    off = (size - inner) / 2
+    glyph = make_pixmap("globe", "#FFFFFF", int(inner), 1.8)
+    p.drawPixmap(QRectF(off, off, inner, inner), glyph, QRectF(0, 0, glyph.width(), glyph.height()))
+    p.end()
+    return pm
+
+
+def make_app_icon():
+    icon = QIcon()
+    for s in (16, 24, 32, 48, 64, 128, 256):
+        icon.addPixmap(make_brand_pixmap(s))
+    return icon
+
+
+# =============================================================================
+#  WINDOWS TITLE-BAR THEMING  (dark caption + caption colour on Win 10/11)
+# =============================================================================
+def apply_titlebar_theme(widget):
+    if sys.platform != "win32":
+        return
+    try:
+        hwnd = int(widget.winId())
+        dark = ctypes.c_int(1 if THEME_NAME == "Dark" else 0)
+        dwm = ctypes.windll.dwmapi
+        for attr in (20, 19):   # DWMWA_USE_IMMERSIVE_DARK_MODE (new / old id)
+            if dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(dark), ctypes.sizeof(dark)) == 0:
+                break
+        r, g, b = hex_rgb(PAL["sidebar"])
+        caption = ctypes.c_int(r | (g << 8) | (b << 16))
+        dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(caption), ctypes.sizeof(caption))   # Win11 caption colour
+        r, g, b = hex_rgb(PAL["text"])
+        txt = ctypes.c_int(r | (g << 8) | (b << 16))
+        dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(txt), ctypes.sizeof(txt))           # Win11 caption text
+    except Exception:
+        pass
+
+
+# =============================================================================
+#  STYLESHEET
+# =============================================================================
+_ASSET_DIR = os.path.join(tempfile.gettempdir(), "IranDNSSwitcher_assets")
+
+
+def _asset(name, color, filename):
+    os.makedirs(_ASSET_DIR, exist_ok=True)
+    path = os.path.join(_ASSET_DIR, filename)
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="{color}" '
+           f'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
+           f'{ICON_PATHS[name].replace("currentColor", color)}</svg>')
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(svg)
+    except OSError:
+        pass
+    return path.replace("\\", "/")
+
+
+def build_qss(p, theme):
+    chev = _asset("chevron-down", p["muted"], f"chev_{theme}.svg")
+    chk = _asset("check", p["text"], f"check_{theme}.svg")
+    dot = _asset("dot", p["text"], f"dot_{theme}.svg")
+    cat_rules = ""
+    for c in CATEGORIES:
+        col = p[f"cat_{c}"]
+        cat_rules += f"""
+        QFrame#DnsCard[cat="{c}"]:hover, QFrame#DnsCard[cat="{c}"]:focus {{ border: 1px solid {col}; }}
+        QLabel#CardIcon[cat="{c}"] {{ background: {alpha(col, 16)}; }}
+        QPushButton[seg="true"][accent="{c}"]:checked {{ background: {col}; color: #FFFFFF; }}
+        """
+    tones = {"ok": p["success"], "mid": p["warning"], "slow": p["warning"], "bad": p["error"], "pending": p["faint"]}
+    tone_rules = "".join(
+        f'QLabel#Badge[tone="{k}"] {{ background: {alpha(v, 15)}; color: {v}; }}\n' for k, v in tones.items())
+    kinds = {"info": p["primary"], "question": p["primary"], "warning": p["warning"],
+             "error": p["error"], "success": p["success"]}
+    kind_rules = "".join(
+        f'QLabel#MsgBadge[kind="{k}"] {{ background: {alpha(v, 15)}; }}\n' for k, v in kinds.items())
+    dots = {"success": p["success"], "warning": p["warning"], "error": p["error"], "muted": p["faint"]}
+    dot_rules = "".join(
+        f'QLabel#StatusDot[kind="{k}"] {{ background: {v}; }}\n' for k, v in dots.items())
+
+    return f"""
+    QWidget {{ color: {p['text']}; font-size: 13px; }}
+    QMainWindow, QDialog {{ background: {p['bg']}; }}
+    QLabel {{ background: transparent; }}
+    QToolTip {{ background: {p['card']}; color: {p['text']}; border: 1px solid {p['border_strong']};
+                padding: 6px 8px; border-radius: 6px; }}
+
+    QFrame#Sidebar {{ background: {p['sidebar']}; }}
+    QFrame#VLine {{ background: {p['border']}; border: none; }}
+    QFrame#HLine {{ background: {p['border']}; border: none; max-height: 1px; min-height: 1px; }}
+    QWidget#Content, QWidget#PageHost, QWidget#GridInner, QWidget#SettingsInner {{ background: transparent; }}
+    QScrollArea {{ background: transparent; border: none; }}
+
+    QLabel#H1 {{ font-size: 24px; font-weight: 700; }}
+    QLabel#H2 {{ font-size: 15px; font-weight: 700; }}
+    QLabel#Brand {{ font-size: 16px; font-weight: 800; }}
+    QLabel#Muted {{ color: {p['muted']}; }}
+    QLabel#Faint {{ color: {p['faint']}; font-size: 12px; }}
+    QLabel#Link {{ color: {p['primary']}; font-weight: 600; }}
+    QLabel#Mono {{ font-family: "Cascadia Mono", "Consolas", "Courier New", monospace; font-size: 12px; }}
+    QLabel#VerChip {{ background: {alpha(p['primary'], 16)}; color: {p['primary']}; border-radius: 8px;
+                      padding: 1px 8px; font-size: 11px; font-weight: 700; }}
+    QLabel#SectionLabel {{ color: {p['faint']}; font-size: 11px; font-weight: 700; letter-spacing: 1px; }}
+
+    QFrame#Card {{ background: {p['card']}; border: 1px solid {p['border']}; border-radius: 16px; }}
+    QFrame#Row {{ background: transparent; border: none; border-bottom: 1px solid {p['border']}; }}
+    QFrame#ResultRow {{ background: {p['input_bg']}; border: 1px solid {p['border']}; border-radius: 10px; }}
+    QFrame#ResultRow[best="true"] {{ border: 1px solid {alpha(p['success'], 55)}; background: {alpha(p['success'], 8)}; }}
+
+    QFrame#DnsCard {{ background: {p['card']}; border: 1px solid {p['border']}; border-radius: 14px; }}
+    QFrame#DnsCard:hover {{ background: {p['card_hover']}; }}
+    QLabel#CardTitle {{ font-size: 14px; font-weight: 700; }}
+    QLabel#CardIps {{ font-family: "Cascadia Mono", "Consolas", "Courier New", monospace; font-size: 12px;
+                      color: {p['muted']}; }}
+    QLabel#CardIcon {{ border-radius: 10px; }}
+    {cat_rules}
+    QLabel#Badge {{ border-radius: 9px; padding: 2px 9px; font-size: 11px; font-weight: 700; }}
+    {tone_rules}
+    QLabel#MsgBadge {{ border-radius: 23px; }}
+    {kind_rules}
+    QLabel#V6Chip {{ background: {alpha(p['primary'], 14)}; color: {p['primary']}; border-radius: 6px;
+                     padding: 0px 6px; font-size: 10px; font-weight: 700; }}
+
+    QFrame#StatusBar {{ background: {p['card']}; border: 1px solid {p['border']}; border-radius: 14px; }}
+    QLabel#StatusDot {{ border-radius: 5px; min-width: 10px; max-width: 10px; min-height: 10px; max-height: 10px; }}
+    {dot_rules}
+
+    QPushButton {{ background: transparent; border: none; border-radius: 10px; padding: 0 12px;
+                   min-height: 38px; font-weight: 600; }}
+    QPushButton:disabled {{ color: {p['faint']}; }}
+    QPushButton[variant="primary"] {{ background: {p['primary']}; color: {p['on_primary']}; }}
+    QPushButton[variant="primary"]:hover {{ background: {p['primary_hover']}; }}
+    QPushButton[variant="primary"]:disabled {{ background: {p['border']}; color: {p['faint']}; }}
+    QPushButton[variant="success"] {{ background: {p['success']}; color: #0B1410; }}
+    QPushButton[variant="success"]:hover {{ background: {lighten_hex(p['success'], 0.18)}; }}
+    QPushButton[variant="success"]:disabled {{ background: {p['border']}; color: {p['faint']}; }}
+    QPushButton[variant="danger"] {{ background: {p['error']}; color: #FFFFFF; }}
+    QPushButton[variant="danger"]:hover {{ background: {lighten_hex(p['error'], 0.18)}; }}
+    QPushButton[variant="danger"]:disabled {{ background: {p['border']}; color: {p['faint']}; }}
+    QPushButton[variant="soft"] {{ background: {p['card']}; border: 1px solid {p['border']}; }}
+    QPushButton[variant="soft"]:hover {{ background: {p['card_hover']}; border: 1px solid {p['border_strong']}; }}
+    QPushButton[variant="soft"]:pressed {{ background: {p['input_bg']}; }}
+    QPushButton[variant="soft"]:disabled {{ color: {p['faint']}; }}
+    QPushButton[variant="ghost"] {{ color: {p['muted']}; }}
+    QPushButton[variant="ghost"]:hover {{ background: {p['card']}; color: {p['text']}; }}
+
+    QPushButton[nav="true"] {{ background: transparent; border-radius: 12px; padding: 0; text-align: left; }}
+    QPushButton[nav="true"]:hover {{ background: {p['card']}; }}
+    QPushButton[nav="true"]:checked {{ background: {alpha(p['primary'], 16)}; }}
+    QPushButton[nav="true"] QLabel {{ color: {p['muted']}; font-weight: 600; }}
+    QPushButton[nav="true"]:hover QLabel {{ color: {p['text']}; }}
+    QPushButton[nav="true"]:checked QLabel {{ color: {p['text']}; }}
+
+    QFrame#Seg {{ background: {p['input_bg']}; border: 1px solid {p['border']}; border-radius: 13px; }}
+    QPushButton[seg="true"] {{ background: transparent; border-radius: 9px; padding: 0 18px; min-height: 32px;
+                               color: {p['muted']}; }}
+    QPushButton[seg="true"]:hover {{ color: {p['text']}; }}
+    QPushButton[seg="true"]:checked {{ background: {p['primary']}; color: #FFFFFF; }}
+
+    QPushButton[chip="true"] {{ background: {p['input_bg']}; border: 1px solid {p['border']}; border-radius: 17px;
+                                padding: 0 14px; min-height: 32px; color: {p['muted']}; }}
+    QPushButton[chip="true"]:hover {{ border: 1px solid {p['border_strong']}; color: {p['text']}; }}
+    QPushButton[chip="true"]:checked {{ background: {alpha(p['primary'], 16)}; border: 1px solid {p['primary']};
+                                        color: {p['text']}; }}
+    QPushButton#AdapterChip {{ background: {p['card']}; border: 1px solid {p['border']}; border-radius: 17px;
+                               padding: 0 14px; min-height: 34px; color: {p['muted']}; font-weight: 600; }}
+    QPushButton#AdapterChip:hover {{ border: 1px solid {p['border_strong']}; color: {p['text']}; }}
+
+    QLineEdit {{ background: {p['input_bg']}; border: 1px solid {p['border']}; border-radius: 10px;
+                 padding: 0 12px; min-height: 40px; selection-background-color: {p['primary']};
+                 selection-color: #FFFFFF; }}
+    QLineEdit:hover {{ border: 1px solid {p['border_strong']}; }}
+    QLineEdit:focus {{ border: 1px solid {p['primary']}; }}
+    QLineEdit[invalid="true"] {{ border: 1px solid {p['error']}; }}
+
+    QComboBox {{ background: {p['input_bg']}; border: 1px solid {p['border']}; border-radius: 10px;
+                 padding: 0 12px; min-height: 40px; }}
+    QComboBox:hover {{ border: 1px solid {p['border_strong']}; }}
+    QComboBox:disabled {{ color: {p['faint']}; }}
+    QComboBox::drop-down {{ border: none; width: 30px; }}
+    QComboBox::down-arrow {{ image: url("{chev}"); width: 14px; height: 14px; }}
+    QComboBox QAbstractItemView {{ background: {p['card']}; border: 1px solid {p['border_strong']};
+                                   selection-background-color: {alpha(p['primary'], 25)};
+                                   selection-color: {p['text']}; outline: 0; padding: 4px; }}
+
+    QPlainTextEdit {{ background: {p['input_bg']}; border: 1px solid {p['border']}; border-radius: 12px;
+                      padding: 10px; font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
+                      font-size: 12px; selection-background-color: {p['primary']}; selection-color: #FFFFFF; }}
+
+    QProgressBar {{ background: {p['border']}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px;
+                    text-align: center; color: transparent; }}
+    QProgressBar::chunk {{ background: {p['primary']}; border-radius: 3px; }}
+
+    QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
+    QScrollBar::handle:vertical {{ background: {p['border_strong']}; border-radius: 4px; min-height: 36px; margin: 0 2px; }}
+    QScrollBar::handle:vertical:hover {{ background: {p['faint']}; }}
+    QScrollBar:horizontal {{ background: transparent; height: 12px; margin: 2px; }}
+    QScrollBar::handle:horizontal {{ background: {p['border_strong']}; border-radius: 4px; min-width: 36px; margin: 2px 0; }}
+    QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
+    QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
+
+    QMenu {{ background: {p['card']}; border: 1px solid {p['border_strong']}; border-radius: 12px; padding: 6px; }}
+    QMenu::item {{ padding: 9px 30px 9px 14px; border-radius: 8px; margin: 1px 0; }}
+    QMenu::item:selected {{ background: {alpha(p['primary'], 18)}; }}
+    QMenu::item:disabled {{ color: {p['faint']}; }}
+    QMenu::separator {{ height: 1px; background: {p['border']}; margin: 6px 8px; }}
+    QMenu::indicator {{ width: 14px; height: 14px; margin-left: 6px; }}
+    QMenu::indicator:exclusive:checked {{ image: url("{dot}"); }}
+    QMenu::indicator:non-exclusive:checked {{ image: url("{chk}"); }}
+    """
+
+
+# =============================================================================
+#  CUSTOM WIDGETS
+# =============================================================================
+class ElidedLabel(QLabel):
+    """Single-line label that elides with … instead of forcing the layout wider."""
+    def __init__(self, text="", parent=None):
+        super().__init__(text, parent)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(10)
+        self._full = text
+
+    def setText(self, text):
+        self._full = text
+        self.setToolTip(text)
+        super().setText(text)
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setPen(self.palette().color(self.foregroundRole()))
+        p.setFont(self.font())
+        elided = self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, self.width())
+        align = Qt.AlignmentFlag.AlignVCenter | (
+            Qt.AlignmentFlag.AlignRight if self.isRightToLeft() else Qt.AlignmentFlag.AlignLeft)
+        p.drawText(self.rect(), int(align), elided)
+
+
+class ToggleSwitch(QAbstractButton):
+    """iOS-style animated switch."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setCheckable(True)
+        self.setFixedSize(46, 26)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._offset = 0.0
+        self._anim = QPropertyAnimation(self, b"offset", self)
+        self._anim.setDuration(170)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self.toggled.connect(self._animate)
+
+    def _get_offset(self):
+        return self._offset
+
+    def _set_offset(self, v):
+        self._offset = v
+        self.update()
+
+    offset = pyqtProperty(float, _get_offset, _set_offset)
+
+    def _animate(self, checked):
+        self._anim.stop()
+        self._anim.setStartValue(self._offset)
+        self._anim.setEndValue(1.0 if checked else 0.0)
+        self._anim.start()
+
+    def set_checked_silent(self, checked):
+        self.blockSignals(True)
+        self.setChecked(checked)
+        self.blockSignals(False)
+        self._anim.stop()
+        self._offset = 1.0 if checked else 0.0
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        track = mix(PAL["border_strong"], PAL["primary"], self._offset)
+        if not self.isEnabled():
+            track.setAlpha(110)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(track)
+        p.drawRoundedRect(QRectF(0, 0, w, h), h / 2, h / 2)
+        knob = h - 8
+        t = (1.0 - self._offset) if self.isRightToLeft() else self._offset
+        x = 4 + t * (w - knob - 8)
+        p.setBrush(QColor("#FFFFFF"))
+        p.drawEllipse(QRectF(x, 4, knob, knob))
+        if self.hasFocus():
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor(PAL["primary"]), 1.5))
+            p.drawRoundedRect(QRectF(0.75, 0.75, w - 1.5, h - 1.5), h / 2, h / 2)
+
+
+class Segmented(QFrame):
+    """Pill-shaped segmented control. `changed(key)` fires only on user clicks."""
+    changed = pyqtSignal(str)
+
+    def __init__(self, items, per_item_accent=False, parent=None):
+        super().__init__(parent)
+        self.setObjectName("Seg")
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(4, 4, 4, 4)
+        lay.setSpacing(4)
+        self.group = QButtonGroup(self)
+        self.group.setExclusive(True)
+        self.buttons = {}
+        for key, text in items:
+            b = QPushButton(text)
+            b.setCheckable(True)
+            b.setProperty("seg", True)
+            if per_item_accent:
+                b.setProperty("accent", key)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.group.addButton(b)
+            lay.addWidget(b)
+            self.buttons[key] = b
+            b.clicked.connect(lambda _=False, k=key: self.changed.emit(k))
+
+    def set_current(self, key):
+        b = self.buttons.get(key)
+        if b:
+            b.setChecked(True)
+
+    def set_texts(self, mapping):
+        for k, t in mapping.items():
+            if k in self.buttons:
+                self.buttons[k].setText(t)
+
+
+def make_chip(text, checked=False):
+    b = QPushButton(text)
+    b.setCheckable(True)
+    b.setChecked(checked)
+    b.setProperty("chip", True)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def sync(c):
+        b.setIcon(svg_icon("check", PAL["primary"], 16) if c else QIcon())
+        b.setIconSize(QSize(16, 16))
+    b.toggled.connect(sync)
+    sync(checked)
+    return b
+
+
+def make_button(text, variant="soft", icon=None, ckey=None, size=18, height=None):
+    b = QPushButton(text)
+    b.setProperty("variant", variant)
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    if icon:
+        default_key = {"primary": "on_primary", "danger": "on_primary", "success": "bg"}.get(variant, "text")
+        bind_icon(b, icon, ckey or default_key, size)
+    if height:
+        b.setFixedHeight(height)
+    return b
+
+
+class NavButton(QPushButton):
+    """Sidebar entry: icon + label inside a button, mirrors automatically in RTL."""
+    _all = weakref.WeakSet()
+
+    def __init__(self, icon_name, text, checkable=False, mini=False):
+        super().__init__()
+        self.setProperty("nav", True)
+        self.setCheckable(checkable)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFixedHeight(38 if mini else 44)
+        self.icon_name = icon_name
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(14, 0, 14, 0)
+        lay.setSpacing(12)
+        self.icon_lbl = QLabel()
+        self.icon_lbl.setFixedSize(20, 20)
+        self.icon_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.text_lbl = QLabel(text)
+        self.text_lbl.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        if mini:
+            self.text_lbl.setStyleSheet("font-size: 12px;")
+        lay.addWidget(self.icon_lbl)
+        lay.addWidget(self.text_lbl, 1)
+        self.toggled.connect(lambda _: self.refresh_icon())
+        NavButton._all.add(self)
+        self.refresh_icon()
+
+    def setText(self, text):
+        self.text_lbl.setText(text)
+
+    def refresh_icon(self):
+        key = "text" if self.isChecked() else "muted"
+        self.icon_lbl.setPixmap(make_pixmap(self.icon_name, PAL[key], 20))
+
+    @classmethod
+    def refresh_all(cls):
+        for b in list(cls._all):
+            try:
+                b.refresh_icon()
+            except RuntimeError:
+                pass
+
+
+class DnsCard(QFrame):
+    """One DNS provider: name, live latency badge and IP addresses."""
+    clicked = pyqtSignal()
+    context_requested = pyqtSignal(QPoint)
+
+    def __init__(self, category, name, primary, secondary, has_ipv6=False):
+        super().__init__()
+        self.setObjectName("DnsCard")
+        self.setProperty("cat", category)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMinimumHeight(98)
+        self.setToolTip(name)
+
+        root = QVBoxLayout(self)
+        root.setContentsMargins(14, 12, 14, 12)
+        root.setSpacing(10)
+
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.icon = QLabel()
+        self.icon.setObjectName("CardIcon")
+        self.icon.setProperty("cat", category)
+        self.icon.setFixedSize(34, 34)
+        self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        bind_icon(self.icon, "server", f"cat_{category}", 18)
+        self.title = ElidedLabel(name)
+        self.title.setObjectName("CardTitle")
+        self.badge = QLabel("···")
+        self.badge.setObjectName("Badge")
+        self.badge.setProperty("tone", "pending")
+        self.badge.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        top.addWidget(self.icon)
+        top.addWidget(self.title, 1)
+        top.addWidget(self.badge)
+        root.addLayout(top)
+
+        bottom = QHBoxLayout()
+        bottom.setSpacing(8)
+        text = primary + (f"\n{secondary}" if secondary else "")
+        self.ips = QLabel(text)
+        self.ips.setObjectName("CardIps")
+        self.ips.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.ips.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        bottom.addWidget(self.ips, 1)
+        if has_ipv6:
+            chip = QLabel("IPv6")
+            chip.setObjectName("V6Chip")
+            chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            bottom.addWidget(chip, 0, Qt.AlignmentFlag.AlignBottom)
+        root.addLayout(bottom)
+
+        for w in (self.icon, self.title, self.badge, self.ips):
+            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def set_ping(self, text):
+        tone = "bad"
+        m = re.match(r"\s*(\d+)\s*ms", text)
+        if m:
+            v = int(m.group(1))
+            tone = "ok" if v < 80 else "mid" if v < 200 else "slow"
+        elif text.strip() in ("...", "···"):
+            tone = "pending"
+        self.badge.setText(text)
+        self.badge.setProperty("tone", tone)
+        repolish(self.badge)
+        self.badge.adjustSize()
+        self.badge.updateGeometry()
+        self.layout().invalidate()
+
+    def mouseReleaseEvent(self, e):
+        if self.rect().contains(e.position().toPoint()):
+            if e.button() == Qt.MouseButton.LeftButton:
+                self.clicked.emit()
+            elif e.button() == Qt.MouseButton.RightButton:
+                self.context_requested.emit(e.globalPosition().toPoint())
+        super().mouseReleaseEvent(e)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(e)
+
+
+class CardGrid(QScrollArea):
+    """Scrollable responsive grid – column count follows the available width."""
+    def __init__(self, min_card_width=236, spacing=12):
+        super().__init__()
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.inner = QWidget()
+        self.inner.setObjectName("GridInner")
+        self.grid = QGridLayout(self.inner)
+        self.grid.setContentsMargins(0, 0, 4, 8)
+        self.grid.setSpacing(spacing)
+        self.setWidget(self.inner)
+        self.items = []
+        self.cols = 0
+        self.min_card_width = min_card_width
+        self.spacing = spacing
+        self._empty = None
+
+    def clear(self):
+        while self.grid.count():
+            self.grid.takeAt(0)
+        for w in self.items:
+            w.hide()
+            w.setParent(None)
+            w.deleteLater()
+        self.items = []
+        if self._empty is not None:
+            self._empty.setParent(None)
+            self._empty.deleteLater()
+            self._empty = None
+        for c in range(12):
+            self.grid.setColumnStretch(c, 0)
+        for r in range(200):
+            self.grid.setRowStretch(r, 0)
+        self.cols = 0
+
+    def set_items(self, widgets):
+        self.clear()
+        self.items = list(widgets)
+        self.relayout(force=True)
+
+    def set_empty(self, widget):
+        self.clear()
+        self._empty = widget
+        self.grid.addWidget(widget, 0, 0)
+        self.grid.setRowStretch(1, 1)
+        self.grid.setColumnStretch(0, 1)
+
+    def relayout(self, force=False):
+        if not self.items:
+            return
+        width = self.viewport().width()
+        cols = max(1, (width + self.spacing) // (self.min_card_width + self.spacing))
+        if cols == self.cols and not force:
+            return
+        while self.grid.count():
+            self.grid.takeAt(0)
+        for r in range(200):
+            self.grid.setRowStretch(r, 0)
+        for i, w in enumerate(self.items):
+            self.grid.addWidget(w, i // cols, i % cols)
+            w.show()
+        for c in range(12):
+            self.grid.setColumnStretch(c, 1 if c < cols else 0)
+        self.grid.setRowStretch((len(self.items) - 1) // cols + 1, 1)
+        self.cols = cols
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self.relayout()
+
+
+class SmartLineEdit(QLineEdit):
+    """Line edit with a translated Cut / Copy / Paste context menu."""
+    def __init__(self, tr, placeholder="", parent=None):
+        super().__init__(parent)
+        self._tr = tr
+        self.setPlaceholderText(placeholder)
+        self.setClearButtonEnabled(False)
+
+    def contextMenuEvent(self, event):
+        menu = styled_menu(self)
+        for label, fn, enabled in (
+            (self._tr("Cut"), self.cut, self.hasSelectedText() and not self.isReadOnly()),
+            (self._tr("Copy"), self.copy, self.hasSelectedText()),
+            (self._tr("Paste"), self.paste, not self.isReadOnly()),
+        ):
+            act = menu.addAction(label)
+            act.setEnabled(enabled)
+            act.triggered.connect(fn)
+        menu.exec(event.globalPos())
+
+
+def styled_menu(parent=None):
+    """QMenu with rounded, translucent chrome that matches the theme."""
+    m = QMenu(parent)
+    m.setWindowFlags(m.windowFlags() | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
+    m.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    return m
+
+
+# =============================================================================
+#  DIALOGS
+# =============================================================================
+class AppDialog(QDialog):
+    def __init__(self, parent, title):
+        super().__init__(parent)
+        self.setWindowTitle(title)
+        self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        apply_titlebar_theme(self)
+
+
+class MessageDialog(AppDialog):
+    ICONS = {"info": ("info", "primary"), "question": ("help", "primary"), "warning": ("alert", "warning"),
+             "error": ("x-circle", "error"), "success": ("check-circle", "success")}
+
+    def __init__(self, app, kind, title, text, parent=None, ask=False):
+        super().__init__(parent, title)
+        self.setFixedWidth(480)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(26, 24, 26, 20)
+        root.setSpacing(20)
+
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        badge = QLabel()
+        badge.setObjectName("MsgBadge")
+        badge.setProperty("kind", kind)
+        badge.setFixedSize(46, 46)
+        badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon_name, ckey = self.ICONS.get(kind, self.ICONS["info"])
+        badge.setPixmap(make_pixmap(icon_name, PAL[ckey], 24))
+        row.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+
+        col = QVBoxLayout()
+        col.setSpacing(6)
+        t = QLabel(title)
+        t.setObjectName("H2")
+        t.setWordWrap(True)
+        body = QLabel(text)
+        body.setObjectName("Muted")
+        body.setWordWrap(True)
+        body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        col.addWidget(t)
+        col.addWidget(body)
+        row.addLayout(col, 1)
+        root.addLayout(row)
+
+        btns = QHBoxLayout()
+        btns.setSpacing(10)
+        btns.addStretch(1)
+        if ask:
+            no = make_button(app.tr("No"), "soft")
+            no.setMinimumWidth(96)
+            no.clicked.connect(self.reject)
+            yes = make_button(app.tr("Yes"), "primary")
+            yes.setMinimumWidth(96)
+            yes.setDefault(True)
+            yes.clicked.connect(self.accept)
+            btns.addWidget(no)
+            btns.addWidget(yes)
+        else:
+            ok = make_button(app.tr("OK"), "primary")
+            ok.setMinimumWidth(110)
+            ok.setDefault(True)
+            ok.clicked.connect(self.accept)
+            btns.addWidget(ok)
+        root.addLayout(btns)
+
+
+# =============================================================================
+#  DNS DATA  (original lists, unchanged)
+# =============================================================================
+# --- Known DoH Templates ---
+KNOWN_DOH = {
+    "8.8.8.8": "https://dns.google/dns-query",
+    "8.8.4.4": "https://dns.google/dns-query",
+    "2001:4860:4860::8888": "https://dns.google/dns-query",
+    "2001:4860:4860::8844": "https://dns.google/dns-query",
+    "1.1.1.1": "https://cloudflare-dns.com/dns-query",
+    "1.0.0.1": "https://cloudflare-dns.com/dns-query",
+    "2606:4700:4700::1111": "https://cloudflare-dns.com/dns-query",
+    "2606:4700:4700::1001": "https://cloudflare-dns.com/dns-query",
+    "208.67.222.222": "https://doh.opendns.com/dns-query",
+    "208.67.220.220": "https://doh.opendns.com/dns-query",
+    "2620:119:35::35": "https://doh.opendns.com/dns-query",
+    "2620:119:53::53": "https://doh.opendns.com/dns-query",
+    "9.9.9.9": "https://dns.quad9.net/dns-query",
+    "149.112.112.112": "https://dns.quad9.net/dns-query",
+    "2620:fe::fe": "https://dns.quad9.net/dns-query",
+    "2620:fe::9": "https://dns.quad9.net/dns-query",
+    "76.76.2.0": "https://freedns.controld.com/p0",
+    "76.76.10.0": "https://freedns.controld.com/p0",
+    "2606:1a40::": "https://freedns.controld.com/p0",
+    "2606:1a40:1::": "https://freedns.controld.com/p0",
+    "10.202.10.202": "https://dns.403.online/dns-query",
+    "10.202.10.102": "https://dns.403.online/dns-query",
+    "78.157.42.100": "https://dns.electro.team/dns-query",
+    "78.157.42.101": "https://dns.electro.team/dns-query",
+}
+
+
+DEFAULT_DNS_SERVERS = {
+    "Iranian": {
+        "Shecan": ["178.22.122.100", "185.51.200.2"],
+        "Radar": ["10.202.10.10", "10.202.10.11"],
+        "Electro": ["78.157.42.100", "78.157.42.101"],
+        "Begzar": ["185.55.225.25", "185.55.226.26"],
+        "403": ["10.202.10.202", "10.202.10.102"],
+        "Shatel": ["85.15.1.14", "85.15.1.15"],
+        "Shelter": ["78.157.60.6", "78.157.60.242"],
+        "Beshkan": ["181.41.194.177", "181.41.194.186"],
+        "Shecan 2": ["178.22.122.101", "185.51.200.1"],
+        "Begzar 2": ["185.55.224.24", ""],
+        "Shelter 2": ["91.92.250.185", "91.92.244.233"],
+        "Hamrah Aval": ["208.67.220.200", "208.67.222.222"],
+        "Irancell": ["74.82.42.42", "0.0.0.0"],
+        "Rightel": ["91.239.100.100", "89.223.43.71"],
+        "NobarCloud": ["78.110.120.220", "78.110.120.200"],
+        "DynX": ["193.24.103.1", "193.24.103.2"],
+        "Bertina": ["193.186.32.32", ""],
+        "Hostiran": ["172.29.0.100", "172.29.2.100"],
+        "Vanilla": ["10.139.177.21", "10.139.177.22"],
+    },
+    "Foreign": {
+        "Google": ["8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"],
+        "Cloudflare": ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"],
+        "OpenDNS": ["208.67.222.222", "208.67.220.220", "2620:119:35::35", "2620:119:53::53"],
+        "Comodo": ["8.26.56.26", "8.20.247.20"],
+        "Quad9": ["9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"],
+        "AlternateDNS": ["76.76.19.19", "76.223.122.150", "2602:fcbc::ad", "2602:fcbc:2::ad"],
+        "Control D": ["76.76.2.0", "76.76.10.0", "2606:1a40::", "2606:1a40:1::"],
+        "Yandex": ["77.88.8.8", "77.88.8.1", "2a02:6b8::feed:0ff", "2a02:6b8:0:1::feed:0ff"],
+        "Cisco": ["208.67.222.222", "208.67.222.20"],
+        "Verisign": ["64.6.64.6", "64.6.65.6"],
+    },
+    "Custom": {}
+}
+
+
+def run_cmd(cmd, timeout=None, encoding="oem", shell=True):
+    """subprocess.run wrapper: captures output and never flashes a console window."""
+    kwargs = dict(shell=shell, capture_output=True, text=True, encoding=encoding, errors="ignore")
+    if timeout:
+        kwargs["timeout"] = timeout
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if flags:
+        kwargs["creationflags"] = flags
+    return subprocess.run(cmd, **kwargs)
+
+
+class TextShim:
+    """Gives the scanner thread a tiny text-box API (insert/see) on top of the dialog."""
+    def __init__(self, dialog):
+        self.dialog = dialog
+
+    def insert(self, where, text):
+        self.dialog.append_result(text)
+
+    def see(self, where):
+        self.dialog.scroll_to_end()
+
+
+# =============================================================================
+#  MAIN WINDOW
+# =============================================================================
+class IranDNSSwitcher(QMainWindow):
+    ui_call = pyqtSignal(object)
+    log_added = pyqtSignal(str)
+
     def __init__(self):
+        super().__init__()
         # --- Logging ---
         self.log_messages = []
         self.log("Application started")
+        self.ui_call.connect(self._run_ui_call)
 
-        # --- Theme and Appearance ---
-        ctk.set_appearance_mode("Dark")  
-        ctk.set_default_color_theme("blue") 
-
-        self.root = ctk.CTk()
-        # Name
-        self.root.title("Iran DNS Switcher")
-        self.root.resizable(False, False)
+        self.setWindowTitle(APP_TITLE)           # (title is used by the single-instance check)
+        self._force_quit = False
+        self._busy = False
+        self._loading_ifaces = False
+        self._i18n = []
+        self._status = ("", "muted")
 
         # --- Version and GitHub Info for Update Check ---
         self.current_version = "v2.7"
         self.github_repo = "mehrshadasgary/Iran-DNS-Switcher"
-        
-        # --- Translations Dictionary ---
-        self.translations = {
-            "Persian": {
-                "Fast & Easy DNS Configuration for Iran": "تنظیم سریع و آسان دی ان اس برای ایران",
-                "Ready to change DNS": "آماده برای تغییر دی ان اس",
-                "Show Current DNS": "نمایش دی ان اس فعلی",
-                "Ping Current DNS": "پینگ دی ان اس فعلی",
-                "Ping All DNS": "پینگ تمام دی ان اس ها",
-                "Add Custom DNS": "افزودن دی ان اس دلخواه",
-                "Select DNS Provider:": "انتخاب ارائه‌دهنده دی ان اس:",
-                "Iranian": "ایرانی",
-                "Foreign": "خارجی",
-                "Custom": "دلخواه",
-                "Default DNS": "دی ان اس پیش‌فرض",
-                "Network": "شبکه",
-                "URL Scanner": "اسکنر آدرس (URL)",
-                "Settings": "تنظیمات",
-                "Log": "لاگ (گزارش)",
-                "Update DNS List": "بروزرسانی لیست",
-                "Help": "راهنما",
-                "Help file (help.pdf) not found.": "فایل راهنما (help.pdf) در پوشه برنامه یافت نشد.",
-                "Help / FAQ": "راهنما / سوالات متداول",
-                "1. URL Scanner:": "۱. اسکنر آدرس:",
-                "Enter a blocked website URL. The scanner tests all DNS servers and finds the ones that bypass the block.": "آدرس سایت تحریم شده را وارد کنید. اسکنر تمام دی ان اس ها را تست کرده و موردی که تحریم را دور می‌زند پیدا می‌کند.",
-                "2. DoH (DNS over HTTPS):": "۲. پروتکل DoH:",
-                "Encrypts your DNS requests. This increases privacy and helps bypass deep packet inspection (DPI). Recommended for Windows 11+.": "درخواست‌های دی ان اس شما را رمزنگاری می‌کند. این کار امنیت را افزایش داده و به دور زدن فیلترینگ پیشرفته (DPI) کمک می‌کند. (پیشنهاد برای ویندوز ۱۱+)",
-                "3. IPv6 Anti-Leak:": "۳. جلوگیری از نشت IPv6:",
-                "If enabled without custom IPv6 servers, it blocks IPv6 traffic to prevent your real ISP DNS from leaking.": "اگر فعال باشد و آی‌پی نسخه ۶ وارد نکرده باشید، ترافیک IPv6 را مسدود می‌کند تا از نشت دی ان اس اصلی اینترنت شما جلوگیری شود.",
-                "4. Network Selection:": "۴. انتخاب شبکه:",
-                "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter from the 'Network' menu.": "اگر تشخیص خودکار به دلیل روشن بودن VPN و... کار نکرد، کارت شبکه خود (وای‌فای یا لن) را به صورت دستی از منوی 'شبکه' انتخاب کنید.",
-                "Run on Windows Startup": "اجرا هنگام روشن شدن ویندوز",
-                "Minimize to System Tray": "کوچک کردن در System Tray",
-                "Enable IPv6 Support": "فعال‌سازی پشتیبانی IPv6",
-                "Enable DoH (Windows 11+)": "فعال‌سازی DoH (ویندوز ۱۱ به بالا)",
-                "Theme": "پوسته",
-                "Dark": "تاریک",
-                "Light": "روشن",
-                "Language": "زبان",
-                "English": "انگلیسی (English)",
-                "Persian": "فارسی",
-                "Contact Me": "ارتباط با من",
-                "Developed by Mehrshad Asgary": "توسعه یافته توسط مهرشاد عسگری",
-                "Auto-detect (Default)": " خودکار (پیش‌فرض)",
-                "No interfaces found": "هیچ شبکه‌ای یافت نشد",
-                "No DNS servers in '{category}' category.": "هیچ دی ان اس در دسته '{category}' یافت نشد.",
-                "Application Log": "لاگ برنامه",
-                "Copy to Clipboard": "کپی در کلیپ‌بورد",
-                "Close": "بستن",
-                "Copied": "کپی شد",
-                "Log content has been copied to the clipboard.": "محتوای لاگ در کلیپ‌بورد کپی شد.",
-                "Checking for updates...": "در حال بررسی بروزرسانی...",
-                "New update is available.": "بروزرسانی جدید در دسترس است.",
-                "Update Available": "بروزرسانی جدید",
-                "A new version ({latest_version}) is available!\n\nYou are currently using version {current_version}.\n\nWould you like to go to the download page?": "یک نسخه جدید ({latest_version}) در دسترس است!\n\nشما در حال استفاده از نسخه {current_version} هستید.\n\nآیا مایلید به صفحه دانلود بروید؟",
-                "Application is up to date.": "برنامه بروز است.",
-                "This will fetch the latest DNS list from GitHub. Your custom DNS entries will not be affected.\n\nDo you want to continue?": "این کار جدیدترین لیست دی ان اس را از گیت‌هاب دریافت می‌کند. دی ان اس‌های دلخواه شما تغییری نخواهند کرد.\n\nآیا مایل به ادامه هستید؟",
-                "Updating DNS list from GitHub...": "در حال بروزرسانی لیست دی ان اس از گیت‌هاب...",
-                "Update Error": "خطا در بروزرسانی",
-                "The fetched DNS list from GitHub is empty or has an invalid format.": "لیست دی ان اس دریافت شده از گیت‌هاب خالی است یا فرمت نامعتبری دارد.",
-                "A network error occurred while fetching the DNS list:\n\n{e}": "خطای شبکه هنگام دریافت لیست دی ان اس:\n\n{e}",
-                "An unexpected error occurred:\n\n{e}": "خطای غیرمنتظره‌ای رخ داد:\n\n{e}",
-                "✓ DNS list updated successfully!": "✓ لیست دی ان اس با موفقیت بروز شد!",
-                "Update Complete": "بروزرسانی تکمیل شد",
-                "The DNS list has been successfully updated from GitHub.": "لیست دی ان اس با موفقیت از گیت‌هاب بروزرسانی شد.",
-                "Delete '{name}'": "حذف '{name}'",
-                "Pinging all DNS servers...": "در حال پینگ تمام دی ان اس ها...",
-                "Pinging {name}...": "در حال پینگ {name}...",
-                "All DNS Ping Results": "نتایج پینگ تمام دی ان اس ها",
-                "Ping Results (Sorted by Latency):": "نتایج پینگ (مرتب شده بر اساس سرعت):",
-                "DNS Name": "نام دی ان اس",
-                "Primary IP": "آی‌پی اصلی",
-                "Latency": "تاخیر",
-                "Connect to Fastest: {name}": "اتصال به سریع‌ترین: {name}",
-                "Ping test complete. Results are ready.": "تست پینگ کامل شد. نتایج آماده است.",
-                "Error": "خطا",
-                "An error occurred. Could not find the details for '{name}' to apply the settings.": "خطایی رخ داد. اطلاعات '{name}' برای اعمال تنظیمات یافت نشد.",
-                "Pinging current DNS...": "در حال پینگ دی ان اس فعلی...",
-                "Ping Failed": "پینگ ناموفق",
-                "Could not determine the current DNS server to ping.": "دی ان اس فعلی برای گرفتن پینگ شناسایی نشد.",
-                "Ping failed: No current DNS found.": "خطا در پینگ: دی ان اس فعلی یافت نشد.",
-                "Current DNS Ping": "پینگ دی ان اس فعلی",
-                "Ping result for {ip}:\n\n{display}": "نتیجه پینگ برای {ip}:\n\n{display}",
-                "Ping for {ip}: {display}": "پینگ برای {ip}: {display}",
-                "Failed to open link:\n{e}": "باز کردن لینک ناموفق بود:\n{e}",
-                "Failed to run as administrator": "اجرا به عنوان ادمین ناموفق بود",
-                "Network Error": "خطای شبکه",
-                "Could not determine the default route interface. Please check your internet connection.": "کارت شبکه پیش‌فرض شناسایی نشد. لطفاً اتصال اینترنت خود را بررسی کنید.",
-                "Network Interface Error": "خطای کارت شبکه",
-                "Manage Custom DNS": "مدیریت دی ان اس دلخواه",
-                "Enter Custom DNS Servers:": "سرورهای دی ان اس دلخواه خود را وارد کنید:",
-                "Custom DNS Name (e.g., My DNS)": "نام دی ان اس (مثال: My DNS)",
-                "Primary IPv4 (e.g., 8.8.8.8)": "IPv4 اصلی (مثال: 8.8.8.8)",
-                "Secondary IPv4 (Optional)": "IPv4 دوم (اختیاری)",
-                "Primary IPv6 (Optional)": "IPv6 اصلی (اختیاری)",
-                "Secondary IPv6 (Optional)": "IPv6 دوم (اختیاری)",
-                "Save DNS": "ذخیره دی ان اس",
-                "Backup & Restore:": "پشتیبان‌گیری و بازیابی:",
-                "Export JSON": "خروجی JSON",
-                "Import JSON": "ورودی JSON",
-                "Export": "خروجی",
-                "No custom DNS servers found to export.": "هیچ دی ان اس دلخواهی برای گرفتن خروجی یافت نشد.",
-                "Export Custom DNS": "گرفتن خروجی از دی ان اس",
-                "Export Successful": "خروجی موفقیت‌آمیز",
-                "Custom DNS successfully exported to:\n{path}": "دی ان اس‌های دلخواه با موفقیت استخراج شدند به:\n{path}",
-                "Export Failed": "خطا در خروجی",
-                "Failed to export custom DNS:\n{e}": "خطا در گرفتن خروجی دی ان اس:\n{e}",
-                "Import Custom DNS": "وارد کردن دی ان اس",
-                "Import Successful": "ورود موفقیت‌آمیز",
-                "Successfully imported {count} new DNS entries.": "تعداد {count} دی ان اس جدید با موفقیت اضافه شد.",
-                "Import Info": "اطلاعات ورود",
-                "No new DNS entries were found. All entries in the file already exist.": "دی ان اس جدیدی یافت نشد. همه موارد از قبل وجود دارند.",
-                "Import Failed": "خطا در ورود",
-                "Failed to import custom DNS. Ensure it's a valid JSON file.\nError: {e}": "خطا در وارد کردن دی ان اس. مطمئن شوید فایل JSON معتبر است.\nخطا: {e}",
-                "Input Error": "خطای ورودی",
-                "Primary IP (IPv4 or IPv6) cannot be empty.": "وارد کردن حداقل یک آی‌پی اصلی (IPv4 یا IPv6) الزامی است.",
-                "Primary IPv4 field cannot be empty.": "فیلد IPv4 اصلی نمی‌تواند خالی باشد.",
-                "Invalid IP": "آی‌پی نامعتبر",
-                "The primary IPv4 address '{ip}' is not valid.": "آدرس IPv4 اصلی '{ip}' معتبر نیست.",
-                "The secondary IPv4 address '{ip}' is not valid.": "آدرس IPv4 دوم '{ip}' معتبر نیست.",
-                "The primary IPv6 address '{ip}' is not valid.": "آدرس IPv6 اصلی '{ip}' معتبر نیست.",
-                "The secondary IPv6 address '{ip}' is not valid.": "آدرس IPv6 دوم '{ip}' معتبر نیست.",
-                "DNS Exists": "دی ان اس موجود است",
-                "A DNS with the name '{name}' already exists in Custom DNS.": "یک دی ان اس با نام '{name}' در لیست دلخواه از قبل وجود دارد.",
-                "Success": "موفقیت",
-                "DNS '{name}' has been added to the list.": "دی ان اس '{name}' با موفقیت به لیست اضافه شد.",
-                "Confirm Deletion": "تایید حذف",
-                "Are you sure you want to delete '{name}'?": "آیا مطمئن هستید که می‌خواهید '{name}' را حذف کنید؟",
-                "Administrator Access Required": "نیاز به دسترسی ادمین (Administrator)",
-                "This application needs administrator privileges to change DNS settings.\n\nWould you like to restart as administrator?": "این برنامه برای تغییر تنظیمات دی ان اس نیاز به دسترسی ادمین دارد.\n\nآیا مایلید برنامه را به عنوان ادمین مجددا راه‌اندازی کنید؟",
-                "✗ Error: No active network interface found": "✗ خطا: کارت شبکه فعالی یافت نشد",
-                "Changing to {name} for '{interface}'...": "در حال تغییر به {name} برای '{interface}'...",
-                "✓ DNS for '{interface}' set to Default (DHCP)": "✓ دی ان اس '{interface}' به پیش‌فرض تغییر کرد",
-                "DNS successfully set to Default (DHCP) for interface '{interface}'": "دی ان اس با موفقیت برای کارت شبکه '{interface}' به حالت پیش‌فرض (DHCP) تنظیم شد",
-                "✓ DNS for '{interface}' changed to {name}": "✓ دی ان اس '{interface}' به {name} تغییر یافت",
-                "DNS successfully changed to {name} for interface '{interface}'\n\nIPv4: {ip}": "دی ان اس با موفقیت به {name} برای کارت شبکه '{interface}' تغییر یافت\n\nIPv4: {ip}",
-                "\n(IPv6 Blocked to prevent DNS Leak)": "\n(برای جلوگیری از نشت، IPv6 مسدود شد)",
-                "\n\n🔒 DoH Enforced (Encrypted Connection)": "\n\n🔒 اتصال DoH فعال است (اتصال رمزنگاری شده)",
-                "✗ Unexpected error during DNS change": "✗ خطای غیرمنتظره هنگام تغییر دی ان اس",
-                "An unexpected error occurred during DNS change:\n{e}": "خطای غیرمنتظره در حین تغییر دی ان اس رخ داد:\n{e}",
-                "Current DNS Servers for '{interface}':\n\n": "دی ان اس های فعلی برای '{interface}':\n\n",
-                "IPv4 Servers:\n": "سرورهای IPv4:\n",
-                "  • {label}: {ip}{doh}\n": "  • {label}: {ip}{doh}\n",
-                "IPv6 Servers:\n": "سرورهای IPv6:\n",
-                "DNS servers configured automatically through DHCP or no static DNS specified.\n\n": "سرورهای دی ان اس روی حالت خودکار (DHCP) هستند یا دی ان اس ثابتی ثبت نشده است.\n\n",
-                "🔒 DoH Status: Active (Encrypted HTTPS connection)\n": "🔒 وضعیت DoH: فعال (اتصال رمزنگاری شده HTTPS)\n",
-                "Current DNS Status": "وضعیت فعلی دی ان اس",
-                "Failed to get DNS information:\n{e}": "خطا در دریافت اطلاعات دی ان اس:\n{e}",
-                "Confirm Exit": "تایید خروج",
-                "Are you sure you want to exit?": "آیا مطمئن هستید که می‌خواهید خارج شوید؟",
-                "Registry Error": "خطای ریجستری",
-                "Failed to add to startup:\n{e}": "خطا در اضافه کردن به استارتاپ:\n{e}",
-                "Failed to remove from startup:\n{e}": "خطا در حذف از استارتاپ:\n{e}",
-                "Sanction Bypass Scanner": "اسکنر دور زدن تحریم‌ها",
-                "Find Working DNS for Restricted Websites": "یافتن دی ان اس فعال برای سایت‌های تحریم شده",
-                "Iranian DNS": "دی ان اس ایرانی",
-                "Foreign DNS": "دی ان اس خارجی",
-                "Custom DNS": "دی ان اس دلخواه",
-                "Website URL (e.g., spotify.com)": "آدرس سایت (مثال: spotify.com)",
-                "Stop": "توقف",
-                "Scan": "اسکن",
-                "Waiting for scan...": "منتظر اسکن...",
-                "Connect to Selected": "اتصال به انتخاب شده",
-                "Please enter a valid URL.": "لطفاً یک آدرس سایت معتبر وارد کنید.",
-                "Selection Error": "خطای انتخاب",
-                "Please select at least one DNS category to scan.": "لطفاً حداقل یک دسته دی ان اس را برای اسکن انتخاب کنید.",
-                "Scanning...": "در حال اسکن...",
-                "Target Domain": "دامنه هدف",
-                "⚠️ Scan stopped by user.\n": "⚠️ اسکن توسط کاربر متوقف شد.\n",
-                "Testing {name} ... ": "در حال تست {name} ... ",
-                "❌ Blocked (Access Denied by Firewall)\n": "❌ مسدود شده (رد دسترسی توسط فایروال)\n",
-                "✅ Works ({status})\n": "✅ کار میکند ({status})\n",
-                "✅ Works (Internal Redirect)\n": "✅ کار میکند (تغییر مسیر داخلی)\n",
-                "⚠️ Redirected without Location header.\n": "⚠️ ریدایرکت بدون هدر Location.\n",
-                "❌ Blocked ({status})\n": "❌ مسدود شده ({status})\n",
-                "⚠️ Reached, but: {status}\n": "⚠️ سایت در دسترس بود، اما: {status}\n",
-                "❌ Failed (Timeout)\n": "❌ ناموفق (تایم‌اوت)\n",
-                "❌ Failed (Connection Error)\n": "❌ ناموفق (خطای اتصال)\n",
-                "❌ Domain Resolution Failed\n": "❌ خطا در تشخیص دامنه\n",
-                "❌ DNS Error\n": "❌ خطای دی ان اس\n",
-                "❌ Failed (Too many redirects)\n": "❌ ناموفق (تغییر مسیر بیش از حد)\n",
-                "❌ Timeout (nslookup)\n": "❌ تایم‌اوت (nslookup)\n",
-                "❌ Error: {e}\n": "❌ خطا: {e}\n",
-                "Scan complete.\n": "اسکن کامل شد.\n",
-                "No working DNS found": "دی ان اس فعالی یافت نشد",
-                "Primary": "اصلی",
-                "Secondary": "دوم",
-                "Cut": "برش",
-                "Copy": "کپی",
-                "Paste": "چسباندن"
-            }
-        }
-        
-        # --- File for storing custom DNS ---
-        app_data_path = os.getenv('LOCALAPPDATA')
+
+        # --- Translations ---
+        self.translations = TRANSLATIONS
+
+        # --- Files for storing data ---
+        app_data_path = os.getenv("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
         app_folder = os.path.join(app_data_path, "IranDNSSwitcher")
         if not os.path.exists(app_folder):
             os.makedirs(app_folder)
             self.log(f"Created application data folder at: {app_folder}")
-        
         self.save_file = os.path.join(app_folder, "custom_dns.json")
-        self.dns_list_file = os.path.join(app_folder, "dns_list.json") # File for storing fetched DNS
-        
-        # --- Settings File & Variables ---
+        self.dns_list_file = os.path.join(app_folder, "dns_list.json")
         self.settings_file = os.path.join(app_folder, "settings.json")
-        self.startup_var = ctk.BooleanVar(value=False)
-        self.tray_var = ctk.BooleanVar(value=False)
-        self.ipv6_var = ctk.BooleanVar(value=False) # New IPv6 setting
-        self.doh_var = ctk.BooleanVar(value=False) # DoH Setting
-        self.theme_var = ctk.StringVar(value="Dark") # --- Theme Setting ---
-        self.language_var = ctk.StringVar(value="English") # --- Language Setting ---
-        self.tray_icon = None
+
+        # --- Settings state (same JSON keys as before) ---
+        self.startup_enabled = False
+        self.tray_enabled = False
+        self.ipv6_enabled = False
+        self.doh_enabled = False
+        self.theme = "Dark"
+        self.language = "English"
+        self.selected_interface = "auto"
+        self.tray = None
         self.icon_path = None
 
-        # --- Center Window ---
-        self.center_window(700, 650)
-
         # --- Icon ---
+        self.app_icon = make_app_icon()
+        self.logo_pixmap = make_brand_pixmap(44)
         try:
-            base_dir = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+            base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
             icon_path = os.path.join(base_dir, "Logo-IranDnsSwitcher.ico")
-
             if os.path.exists(icon_path):
-                self.root.iconbitmap(icon_path)
-                self.icon_path = icon_path # Save for tray icon
-                self.log("Application icon loaded successfully.")
+                ico = QIcon(icon_path)
+                if not ico.isNull():
+                    self.app_icon = ico
+                    pm = ico.pixmap(QSize(88, 88))
+                    if not pm.isNull():
+                        self.logo_pixmap = pm.scaled(44, 44, Qt.AspectRatioMode.KeepAspectRatio,
+                                                     Qt.TransformationMode.SmoothTransformation)
+                    self.icon_path = icon_path
+                    self.log("Application icon loaded successfully.")
             else:
                 self.log(f"Warning: Icon file not found at {icon_path}")
-                
         except Exception as e:
-            self.log(f"Error setting iconbitmap: {e}. This might happen on non-Windows systems or if the .ico file is invalid.")
+            self.log(f"Error setting icon: {e}")
+        self.setWindowIcon(self.app_icon)
+        QApplication.instance().setWindowIcon(self.app_icon)
 
-        # --- Color ---
-        self.colors = {
-            'app_bg': ('#EBEBEB', '#242424'),
-            'frame_bg': ('#DBDBDB', '#2E2E2E'),
-            'menu_bar_bg': ('#D3D3D3', '#3A3A3A'),
-            
-            'primary_accent_main_red': ('#D32F2F', '#D32F2F'),
-            'primary_accent_hover_red': ('#E57373', '#E57373'),
-            'primary_accent_pressed_red': ('#B71C1C', '#B71C1C'),
-
-            'secondary_accent_gray': ('#A0A0A0', '#757575'),
-            'secondary_accent_gray_hover': ('#808080', '#9E9E9E'),
-            
-            'text_primary': ('#111111', '#F5F5F5'),      
-            'text_secondary': ('#444444', '#BDBDBD'),
-            
-            'success': ('#2E7D32', '#4CAF50'),
-            'error': ('#D32F2F', '#FF5252'),
-            'warning': ('#F57C00', '#FFC107'),
-            
-            "dns_foreign_purple": ('#8E44AD', '#8E44AD'),
-            "dns_auto": ('#757575', '#757575'),
-            "custom_dns_blue": ('#2980B9', '#2980B9'),
-            "custom_dns_blue_hover": ('#3498DB', '#3498DB'),
-        }
-
-        # --- Fonts ---
-        self.font_title = ctk.CTkFont(family="Segoe UI", size=36, weight="bold")
-        self.font_subtitle = ctk.CTkFont(family="Segoe UI", size=12)
-        self.font_info_text = ctk.CTkFont(family="Segoe UI", size=11)
-        self.font_info_link = ctk.CTkFont(family="Segoe UI", size=11, underline=True)
-        self.font_section_title = ctk.CTkFont(family="Segoe UI", size=16, weight="bold")
-        self.font_button_main = ctk.CTkFont(family="Segoe UI", size=12, weight="bold")
-        self.font_category_button = ctk.CTkFont(family="Segoe UI", size=13, weight="bold") 
-        self.font_status_label = ctk.CTkFont(family="Segoe UI", size=11)
-        self.font_dns_button_name = ctk.CTkFont(family="Segoe UI", size=12, weight="bold")
-        self.font_delete_button = ctk.CTkFont(family="Segoe UI", size=10, weight="bold")
-
-        # --- Known DoH Templates ---
-        self.KNOWN_DOH = {
-            "8.8.8.8": "https://dns.google/dns-query",
-            "8.8.4.4": "https://dns.google/dns-query",
-            "2001:4860:4860::8888": "https://dns.google/dns-query",
-            "2001:4860:4860::8844": "https://dns.google/dns-query",
-            "1.1.1.1": "https://cloudflare-dns.com/dns-query",
-            "1.0.0.1": "https://cloudflare-dns.com/dns-query",
-            "2606:4700:4700::1111": "https://cloudflare-dns.com/dns-query",
-            "2606:4700:4700::1001": "https://cloudflare-dns.com/dns-query",
-            "208.67.222.222": "https://doh.opendns.com/dns-query",
-            "208.67.220.220": "https://doh.opendns.com/dns-query",
-            "2620:119:35::35": "https://doh.opendns.com/dns-query",
-            "2620:119:53::53": "https://doh.opendns.com/dns-query",
-            "9.9.9.9": "https://dns.quad9.net/dns-query",
-            "149.112.112.112": "https://dns.quad9.net/dns-query",
-            "2620:fe::fe": "https://dns.quad9.net/dns-query",
-            "2620:fe::9": "https://dns.quad9.net/dns-query",
-            "76.76.2.0": "https://freedns.controld.com/p0",
-            "76.76.10.0": "https://freedns.controld.com/p0",
-            "2606:1a40::": "https://freedns.controld.com/p0",
-            "2606:1a40:1::": "https://freedns.controld.com/p0",
-            "10.202.10.202": "https://dns.403.online/dns-query",
-            "10.202.10.102": "https://dns.403.online/dns-query",
-            "78.157.42.100": "https://dns.electro.team/dns-query",
-            "78.157.42.101": "https://dns.electro.team/dns-query",
-        }
-
-        # --- DNS Servers with Categories ---
-        self.DEFAULT_DNS_SERVERS = {
-            "Iranian": {
-                "Shecan": ["178.22.122.100", "185.51.200.2"],
-                "Radar": ["10.202.10.10", "10.202.10.11"],
-                "Electro": ["78.157.42.100", "78.157.42.101"],
-                "Begzar": ["185.55.225.25", "185.55.226.26"],
-                "403": ["10.202.10.202", "10.202.10.102"],
-                "Shatel": ["85.15.1.14", "85.15.1.15"],
-                "Shelter": ["78.157.60.6", "78.157.60.242"],
-                "Beshkan": ["181.41.194.177", "181.41.194.186"],
-                "Shecan 2": ["178.22.122.101", "185.51.200.1"],
-                "Begzar 2": ["185.55.224.24", ""],
-                "Shelter 2": ["91.92.250.185", "91.92.244.233"],
-                "Hamrah Aval": ["208.67.220.200", "208.67.222.222"],
-                "Irancell": ["74.82.42.42", "0.0.0.0"],
-                "Rightel": ["91.239.100.100", "89.223.43.71"],
-                "NobarCloud": ["78.110.120.220", "78.110.120.200"],
-                "DynX": ["193.24.103.1", "193.24.103.2"],
-                "Bertina": ["193.186.32.32", ""],
-                "Hostiran": ["172.29.0.100", "172.29.2.100"],
-                "Vanilla": ["10.139.177.21", "10.139.177.22"],
-            },
-            "Foreign": {
-                "Google": ["8.8.8.8", "8.8.4.4", "2001:4860:4860::8888", "2001:4860:4860::8844"],
-                "Cloudflare": ["1.1.1.1", "1.0.0.1", "2606:4700:4700::1111", "2606:4700:4700::1001"],
-                "OpenDNS": ["208.67.222.222", "208.67.220.220", "2620:119:35::35", "2620:119:53::53"],
-                "Comodo": ["8.26.56.26", "8.20.247.20"],
-                "Quad9": ["9.9.9.9", "149.112.112.112", "2620:fe::fe", "2620:fe::9"],
-                "AlternateDNS": ["76.76.19.19", "76.223.122.150", "2602:fcbc::ad", "2602:fcbc:2::ad"],
-                "Control D": ["76.76.2.0", "76.76.10.0", "2606:1a40::", "2606:1a40:1::"],
-                "Yandex": ["77.88.8.8", "77.88.8.1", "2a02:6b8::feed:0ff", "2a02:6b8:0:1::feed:0ff"],
-                "Cisco": ["208.67.222.222", "208.67.222.20"],
-                "Verisign": ["64.6.64.6", "64.6.65.6"],
-            },
-            "Custom": {}
-        }
+        # --- DNS data ---
+        import copy
+        self.KNOWN_DOH = KNOWN_DOH
+        self.DEFAULT_DNS_SERVERS = copy.deepcopy(DEFAULT_DNS_SERVERS)
         self.dns_servers = {}
-        
-        # --- State for the current category ---
         self.current_category = "Iranian"
-
-        # --- Live Ping State ---
         self.ping_generation = 0
-        self.active_ping_buttons = {}
-
-        # --- Variable to store selected network interface ---
-        self.selected_interface_var = ctk.StringVar(value="auto")
-
-        # --- Load DNS lists from files or defaults ---
+        self.active_ping_cards = {}
         self.load_main_dns_list()
         self.load_custom_dns()
-        
+
+        # --- Settings first, so the very first paint already uses the right theme/language ---
+        self.load_settings()
+        self.apply_theme(save=False)
+        self.apply_language_direction()
+
         self.setup_ui()
-        self.apply_initial_settings() # Applies theme and language configs dynamically
-        
-        # Handle window close event
-        self.root.protocol("WM_DELETE_WINDOW", self.on_closing)
+        self.apply_initial_settings()
+        self.center_window(1120, 760)
+        self._init_tray()
 
         # --- Start Update Check in a Background Thread ---
-        update_thread = threading.Thread(target=self.check_for_updates, daemon=True)
-        update_thread.start()
+        threading.Thread(target=self.check_for_updates, daemon=True).start()
 
-    # --- Language Translation Helper ---
+    # ------------------------------------------------------------------ helpers
     def tr(self, text, **kwargs):
         """Translates a given text based on current language."""
-        lang = self.language_var.get()
-        translated = self.translations.get(lang, {}).get(text, text)
+        translated = self.translations.get(self.language, {}).get(text, text)
         if kwargs:
             try:
                 return translated.format(**kwargs)
@@ -416,499 +1292,557 @@ class IranDNSSwitcher:
                 return translated
         return translated
 
-    def update_ui_texts(self):
-        """Refreshes all static text variables in the UI when language changes."""
-        self.subtitle_label.configure(text=self.tr("Fast & Easy DNS Configuration for Iran"))
-        
-        # Dynamic label translation structure
-        dev_str = f"{self.current_version} | {self.tr('Developed by Mehrshad Asgary')} | "
-        self.dev_label.configure(text=dev_str)
-        self.contact_link.configure(text=self.tr("Contact Me"))
-        
-        # Change status safely to default
-        self.status_label.configure(text=self.tr("Ready to change DNS"))
-
-        self.current_dns_btn.configure(text=self.tr("Show Current DNS"))
-        self.ping_current_btn.configure(text=self.tr("Ping Current DNS"))
-        self.ping_all_btn.configure(text=self.tr("Ping All DNS"))
-        self.add_custom_dns_btn.configure(text=self.tr("Add Custom DNS"))
-
-        self.section_title.configure(text=self.tr("Select DNS Provider:"))
-        
-        for name, btn in self.category_buttons.items():
-            btn.configure(text=self.tr(name))
-            
-        self.default_btn.configure(text=self.tr("Default DNS"))
-
-        self.network_btn.configure(text=self.tr("Network"))
-        self.url_scanner_btn.configure(text=self.tr("URL Scanner"))
-        self.settings_menubutton.configure(text=self.tr("Settings"))
-        self.help_btn.configure(text=self.tr("Help"))
-        self.log_btn.configure(text=self.tr("Log"))
-        self.update_dns_btn.configure(text=self.tr("Update DNS List"))
-        
-        self._rebuild_settings_menu()
-        self.display_dns_for_category(self.current_category)
-
-    # --- Centralized logging function ---
     def log(self, message):
-        """Adds a message to the log list with a timestamp."""
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         log_entry = f"[{timestamp}] {message}"
         self.log_messages.append(log_entry)
-        print(log_entry) 
+        try:
+            print(log_entry)
+        except Exception:
+            pass
+        try:
+            self.log_added.emit(log_entry)
+        except Exception:
+            pass
 
-    def center_window(self, width, height):
-        self.root.update_idletasks() 
-        screen_width = self.root.winfo_screenwidth()
-        screen_height = self.root.winfo_screenheight()
+    def ui(self, fn, *args):
+        """Runs `fn(*args)` on the GUI thread (safe to call from worker threads)."""
+        self.ui_call.emit((fn, args))
 
-        # --- Adaptive Height Logic ---
-        app_height = height
-        if screen_height < (height + 100):
-            new_height = screen_height - 120 
-            app_height = max(600, new_height) 
-            self.log(f"Screen height ({screen_height}px) is small. Adjusting window height from {height}px to {app_height}px.")
-        
-        app_width = width
-        x = int((screen_width / 2) - (app_width / 2))
-        y = int((screen_height / 2) - (app_height / 2) - 40) 
-        self.root.geometry(f'{app_width}x{app_height}+{x}+{y}')
-        
-    def setup_ui(self):
-        # --- Setup the custom menu bar ---
-        self.setup_custom_menu()
+    def _run_ui_call(self, payload):
+        fn, args = payload
+        try:
+            fn(*args)
+        except RuntimeError:
+            pass                                  # target widget was already closed
+        except Exception as e:
+            self.log(f"UI callback error: {e}")
 
-        main_container = ctk.CTkFrame(self.root, fg_color=self.colors['app_bg']) 
-        main_container.pack(fill='both', expand=True, padx=20, pady=20)
-        
-        # --- Header ---
-        header_frame = ctk.CTkFrame(main_container, fg_color="transparent")
-        header_frame.pack(fill='x', pady=(0, 15), side='top')
-        
-        title_label = ctk.CTkLabel(
-            header_frame,
-            text="Iran DNS Switcher",
-            font=self.font_title,
-            text_color=self.colors['text_primary'] 
-        )
-        title_label.pack(pady=(0,5))
-        
-        info_frame = ctk.CTkFrame(header_frame, fg_color="transparent")
-        info_frame.pack(pady=(0, 10))
-        
-        self.dev_label = ctk.CTkLabel(
-            info_frame,
-            text=f"{self.current_version} | {self.tr('Developed by Mehrshad Asgary')} | ",
-            font=self.font_info_text,
-            text_color=self.colors['text_secondary']
-        )
-        self.dev_label.pack(side=ctk.LEFT)
-        
-        self.contact_link = ctk.CTkLabel(
-            info_frame,
-            text=self.tr("Contact Me"),
-            font=self.font_info_link,
-            text_color=self.colors['primary_accent_hover_red'],
-            cursor="hand2"
-        )
-        self.contact_link.pack(side=ctk.LEFT)
-        self.contact_link.bind("<Button-1>", lambda e: self.open_link("https://mehrshadasgary.ir"))
-        
-        self.subtitle_label = ctk.CTkLabel(
-            header_frame,
-            text=self.tr("Fast & Easy DNS Configuration for Iran"),
-            font=self.font_subtitle,
-            text_color=self.colors['text_secondary']
-        )
-        self.subtitle_label.pack()
-        
-        # --- Status  ---
-        status_frame = ctk.CTkFrame(main_container, fg_color="transparent") 
-        status_frame.pack(fill='x', pady=(5, 0), side='bottom')
-        
-        self.status_label = ctk.CTkLabel(
-            status_frame,
-            text=self.tr("Ready to change DNS"),
-            font=self.font_status_label,
-            text_color=self.colors['success']
-        )
-        self.status_label.pack()
+    @staticmethod
+    def _in_main_thread():
+        return threading.current_thread() is threading.main_thread()
 
-        # --- Control ---
-        control_frame = ctk.CTkFrame(main_container, fg_color="transparent")
-        control_frame.pack(fill='x', pady=(10, 5), side='bottom')
+    def reg_text(self, widget, key):
+        """Registers a widget whose text must follow the UI language."""
+        widget.setText(self.tr(key))
+        self._i18n.append((widget, key))
+        return widget
 
-        button_holder_frame = ctk.CTkFrame(control_frame, fg_color="transparent")
-        button_holder_frame.pack()
-        
-        btn_width = 155
-        btn_height = 40
-        
-        self.current_dns_btn = ctk.CTkButton(
-            button_holder_frame, text=self.tr("Show Current DNS"), font=self.font_button_main,
-            fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover'],
-            text_color=self.colors['text_primary'], command=self.show_current_dns,
-            height=btn_height, width=btn_width, corner_radius=8
-        )
-        self.current_dns_btn.pack(side=ctk.LEFT, padx=(0, 10))
+    # -------------------------------------------------------------- message boxes
+    def _msg(self, kind, title, text, parent=None, ask=False):
+        if not self._in_main_thread():
+            self.ui(self._msg, kind, title, text, parent, ask)
+            return False
+        parent = parent if parent is not None else self
+        dlg = MessageDialog(self, kind, title, text, parent, ask)
+        result = dlg.exec() == QDialog.DialogCode.Accepted
+        dlg.deleteLater()
+        return result
 
-        self.ping_current_btn = ctk.CTkButton(
-            button_holder_frame, text=self.tr("Ping Current DNS"), font=self.font_button_main,
-            fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover'],
-            text_color=self.colors['text_primary'], command=self.ping_current_dns,
-            height=btn_height, width=btn_width, corner_radius=8
-        )
-        self.ping_current_btn.pack(side=ctk.LEFT, padx=(0, 10))
+    def msg_info(self, title, text, parent=None):
+        return self._msg("info", title, text, parent)
 
-        self.ping_all_btn = ctk.CTkButton(
-            button_holder_frame, text=self.tr("Ping All DNS"), font=self.font_button_main,
-            fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover'],
-            text_color=self.colors['text_primary'], command=self.ping_all_dns,
-            height=btn_height, width=btn_width, corner_radius=8
-        )
-        self.ping_all_btn.pack(side=ctk.LEFT, padx=(0, 10))
+    def msg_success(self, title, text, parent=None):
+        return self._msg("success", title, text, parent)
 
-        self.add_custom_dns_btn = ctk.CTkButton(
-            button_holder_frame, text=self.tr("Add Custom DNS"), font=self.font_button_main,
-            fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover'],
-            text_color=self.colors['text_primary'], command=self.open_add_custom_dns_window,
-            height=btn_height, width=btn_width, corner_radius=8
-        )
-        self.add_custom_dns_btn.pack(side=ctk.LEFT)
-        
-        # --- DNS Section ---
-        dns_section_frame = ctk.CTkFrame(main_container, fg_color=self.colors['frame_bg'], corner_radius=10)
-        dns_section_frame.pack(fill='x', side='top', pady=(0, 15))
+    def msg_warn(self, title, text, parent=None):
+        return self._msg("warning", title, text, parent)
 
-        self.section_title = ctk.CTkLabel(
-            dns_section_frame,
-            text=self.tr("Select DNS Provider:"),
-            font=self.font_section_title,
-            text_color=self.colors['text_primary']
-        )
-        self.section_title.pack(anchor='w', pady=(10, 5), padx=15)
+    def msg_error(self, title, text, parent=None):
+        return self._msg("error", title, text, parent)
 
-        # --- Category Buttons Frame ---
-        category_frame = ctk.CTkFrame(dns_section_frame, fg_color="transparent")
-        category_frame.pack(fill='x', padx=15, pady=(0, 10))
+    def ask_yes_no(self, title, text, parent=None):
+        return self._msg("question", title, text, parent, ask=True)
 
-        self.category_buttons = {}
-        categories = ["Iranian", "Foreign", "Custom"]
-        for i, cat_name in enumerate(categories):
-            cat_btn = ctk.CTkButton(category_frame, text=self.tr(cat_name), font=self.font_category_button, command=lambda c=cat_name: self.display_dns_for_category(c))
-            cat_btn.pack(side='left', padx=(0, 5))
-            self.category_buttons[cat_name] = cat_btn
-        
-        # --- Default DNS Button ---
-        self.default_btn = ctk.CTkButton(category_frame, text=self.tr("Default DNS"), font=self.font_category_button, command=lambda: self.change_dns("auto", "Default (DHCP)"), fg_color=self.colors['dns_auto'], hover_color=self.colors['secondary_accent_gray_hover'])
-        self.default_btn.pack(side='right', padx=(5, 0))
-        
-        self.dns_scroll_frame = ctk.CTkScrollableFrame(dns_section_frame, fg_color="transparent", height=245) 
-        self.dns_scroll_frame.pack(fill='x', padx=10, pady=(0, 10))
-        
-        for i in range(3):
-            self.dns_scroll_frame.columnconfigure(i, weight=1, minsize=180)
+    # ----------------------------------------------------------------- theme/lang
+    def apply_theme(self, save=True):
+        global PAL, THEME_NAME
+        PAL.clear()
+        PAL.update(PALETTES.get(self.theme, PALETTES["Dark"]))
+        THEME_NAME = self.theme if self.theme in PALETTES else "Dark"
+        QApplication.instance().setStyleSheet(build_qss(PAL, THEME_NAME))
+        refresh_bound_icons()
+        NavButton.refresh_all()
+        if hasattr(self, "status_label"):
+            self._render_status()
+        apply_titlebar_theme(self)
+        if hasattr(self, "settings_page"):
+            for sw in self._switches:
+                sw.update()
 
-    def setup_custom_menu(self):
-        """Creates a custom, theme-able menu bar."""
-        self.menu_bar_frame = ctk.CTkFrame(self.root, height=30, fg_color=self.colors['menu_bar_bg'], corner_radius=0)
-        self.menu_bar_frame.pack(side="top", fill="x")
+    def apply_language_direction(self):
+        QApplication.instance().setLayoutDirection(
+            Qt.LayoutDirection.RightToLeft if self.language == "Persian" else Qt.LayoutDirection.LeftToRight)
 
-        # Network Button
-        self.network_btn = ctk.CTkButton(
-            self.menu_bar_frame, text=self.tr("Network"), font=self.font_button_main,
-            fg_color="transparent", text_color=self.colors['text_primary'], hover_color=self.colors['secondary_accent_gray'],
-            width=80, corner_radius=0, command=self.toggle_network_menu
-        )
-        self.network_btn.pack(side="left", padx=(5,0))
-
-        # URL Scanner Button
-        self.url_scanner_btn = ctk.CTkButton(
-            self.menu_bar_frame, text=self.tr("URL Scanner"), font=self.font_button_main,
-            fg_color="transparent", text_color=self.colors['text_primary'], hover_color=self.colors['secondary_accent_gray'],
-            width=100, corner_radius=0, command=self.show_url_scanner_window
-        )
-        self.url_scanner_btn.pack(side="left")
-
-        # Settings Menu Button
-        self.settings_menubutton = ctk.CTkButton(
-            self.menu_bar_frame, text=self.tr("Settings"), font=self.font_button_main,
-            fg_color="transparent", text_color=self.colors['text_primary'], hover_color=self.colors['secondary_accent_gray'],
-            width=80, corner_radius=0
-        )
-        self.settings_menubutton.pack(side="left")
-
-        self._rebuild_settings_menu()
-
-        # Help Button
-        self.help_btn = ctk.CTkButton(
-            self.menu_bar_frame, text=self.tr("Help"), font=self.font_button_main,
-            fg_color="transparent", text_color=self.colors['text_primary'], hover_color=self.colors['secondary_accent_gray'],
-            width=60, corner_radius=0, command=self.open_help_pdf
-        )
-        self.help_btn.pack(side="left")
-
-        # Log Button
-        self.log_btn = ctk.CTkButton(
-            self.menu_bar_frame, text=self.tr("Log"), font=self.font_button_main,
-            fg_color="transparent", text_color=self.colors['text_primary'], hover_color=self.colors['secondary_accent_gray'],
-            width=50, corner_radius=0, command=self.show_log_window
-        )
-        self.log_btn.pack(side="left")
-
-        # Update DNS Button
-        self.update_dns_btn = ctk.CTkButton(
-            self.menu_bar_frame, text=self.tr("Update DNS List"), font=self.font_button_main,
-            fg_color="transparent", text_color=self.colors['text_primary'], hover_color=self.colors['secondary_accent_gray'],
-            width=120, corner_radius=0, command=self.update_dns_list_from_github
-        )
-        self.update_dns_btn.pack(side="left")
-        
-        self.network_menu_window = None
-
-    def _rebuild_settings_menu(self):
-        """Rebuilds the settings dropdown menu specifically."""
-        if hasattr(self, 'settings_menu'):
-            self.settings_menu.destroy()
-
-        self.settings_menu = tkinter.Menu(self.menu_bar_frame, tearoff=0,
-                                           background=self.colors['frame_bg'][1],
-                                           foreground=self.colors['text_primary'][1],
-                                           activebackground=self.colors['secondary_accent_gray'][1],
-                                           activeforeground=self.colors['text_primary'][1],
-                                           bd=1, relief="solid")
-        
-        self.settings_menu.add_checkbutton(label=self.tr("Run on Windows Startup"),
-                                           variable=self.startup_var,
-                                           command=self.toggle_startup)
-        
-        self.settings_menu.add_checkbutton(label=self.tr("Minimize to System Tray"),
-                                           variable=self.tray_var,
-                                           command=self.save_settings)
-                                           
-        self.settings_menu.add_separator()
-        
-        self.settings_menu.add_checkbutton(label=self.tr("Enable IPv6 Support"),
-                                           variable=self.ipv6_var,
-                                           command=self.save_settings)
-
-        self.settings_menu.add_checkbutton(label=self.tr("Enable DoH (Windows 11+)"),
-                                           variable=self.doh_var,
-                                           command=self.save_settings)
-
-        self.settings_menu.add_separator()
-        
-        # Theme Menu
-        theme_menu = tkinter.Menu(self.settings_menu, tearoff=0,
-                                   background=self.colors['frame_bg'][1],
-                                   foreground=self.colors['text_primary'][1],
-                                   activebackground=self.colors['secondary_accent_gray'][1],
-                                   activeforeground=self.colors['text_primary'][1],
-                                   bd=1, relief="solid")
-        
-        theme_menu.add_radiobutton(label=self.tr("Dark"), variable=self.theme_var, value="Dark", command=self.change_theme)
-        theme_menu.add_radiobutton(label=self.tr("Light"), variable=self.theme_var, value="Light", command=self.change_theme)
-        self.settings_menu.add_cascade(label=self.tr("Theme"), menu=theme_menu)
-
-        # Language Menu
-        lang_menu = tkinter.Menu(self.settings_menu, tearoff=0,
-                                   background=self.colors['frame_bg'][1],
-                                   foreground=self.colors['text_primary'][1],
-                                   activebackground=self.colors['secondary_accent_gray'][1],
-                                   activeforeground=self.colors['text_primary'][1],
-                                   bd=1, relief="solid")
-        
-        lang_menu.add_radiobutton(label=self.tr("English"), variable=self.language_var, value="English", command=self.change_language)
-        lang_menu.add_radiobutton(label=self.tr("Persian"), variable=self.language_var, value="Persian", command=self.change_language)
-        self.settings_menu.add_cascade(label=self.tr("Language"), menu=lang_menu)
-
-        # Bind event again dynamically
-        self.settings_menubutton.bind("<Button-1>", self.show_settings_menu)
-
-    def show_settings_menu(self, event):
-        """Displays the settings menu at the button's position."""
-        x = self.settings_menubutton.winfo_rootx()
-        y = self.settings_menubutton.winfo_rooty() + self.settings_menubutton.winfo_height()
-        self.settings_menu.tk_popup(x, y)
-
-    def change_theme(self):
-        """Handles theme switching."""
-        theme = self.theme_var.get()
-        ctk.set_appearance_mode(theme)
+    def change_theme(self, theme):
+        self.theme = theme
+        self.apply_theme()
         self.save_settings()
         self.log(f"Theme changed to: {theme}")
 
-    def change_language(self):
-        """Handles language switching."""
-        lang = self.language_var.get()
+    def change_language(self, lang):
+        self.language = lang
         self.save_settings()
         self.log(f"Language changed to: {lang}")
+        self.apply_language_direction()
         self.update_ui_texts()
 
-    def toggle_network_menu(self):
-        """Creates and shows or hides the network dropdown menu."""
-        if self.network_menu_window is not None and self.network_menu_window.winfo_exists():
-            self.network_menu_window.destroy()
-            self.network_menu_window = None
-            return
+    def center_window(self, width, height):
+        screen = QGuiApplication.primaryScreen().availableGeometry()
+        app_height = height
+        if screen.height() < (height + 100):
+            app_height = max(600, screen.height() - 120)
+            self.log(f"Screen height ({screen.height()}px) is small. Adjusting window height from {height}px to {app_height}px.")
+        app_width = min(width, screen.width() - 40)
+        self.resize(app_width, app_height)
+        self.move(screen.x() + (screen.width() - app_width) // 2,
+                  screen.y() + (screen.height() - app_height) // 2 - 20)
 
-        self.network_menu_window = ctk.CTkToplevel(self.root)
-        self.network_menu_window.overrideredirect(True)
+    def showEvent(self, e):
+        super().showEvent(e)
+        apply_titlebar_theme(self)
+        if self.tray is not None and self.tray.isVisible():
+            self.tray.hide()                      # window is back (e.g. restored by a second launch)
 
-        x = self.network_btn.winfo_rootx()
-        y = self.network_btn.winfo_rooty() + self.network_btn.winfo_height()
-        self.network_menu_window.geometry(f"+{x}+{y}")
+    # ------------------------------------------------------------------------ UI
+    def setup_ui(self):
+        self.setMinimumSize(1040, 660)
+        central = QWidget()
+        self.setCentralWidget(central)
+        outer = QHBoxLayout(central)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
 
-        menu_frame = ctk.CTkFrame(self.network_menu_window, fg_color=self.colors['frame_bg'], corner_radius=6, border_width=1, border_color=self.colors['secondary_accent_gray'])
-        menu_frame.pack()
+        outer.addWidget(self._build_sidebar())
+        vline = QFrame()
+        vline.setObjectName("VLine")
+        vline.setFixedWidth(1)
+        outer.addWidget(vline)
 
-        auto_rb = ctk.CTkRadioButton(
-            menu_frame, text=self.tr("Auto-detect (Default)"),
-            variable=self.selected_interface_var,
-            value="auto",
-            command=lambda: self.select_interface_from_menu("Auto-detect (Default)")
-        )
-        auto_rb.pack(anchor="w", padx=10, pady=5)
+        content = QWidget()
+        content.setObjectName("Content")
+        c = QVBoxLayout(content)
+        c.setContentsMargins(26, 24, 26, 18)
+        c.setSpacing(16)
+        self.pages = QStackedWidget()
+        self.pages.setObjectName("PageHost")
+        self.page_home = self._build_home_page()
+        self.settings_page = self._build_settings_page()
+        self.pages.addWidget(self.page_home)
+        self.pages.addWidget(self.settings_page)
+        c.addWidget(self.pages, 1)
+        c.addWidget(self._build_status_bar())
+        outer.addWidget(content, 1)
 
-        sep = ctk.CTkFrame(menu_frame, height=1, fg_color=self.colors['secondary_accent_gray'])
-        sep.pack(fill="x", padx=10, pady=5)
+        self.nav_dns.setChecked(True)
 
-        interfaces = self.get_all_network_interfaces()
-        if not interfaces:
-            no_if_label = ctk.CTkLabel(menu_frame, text=self.tr("No interfaces found"), text_color=self.colors['text_secondary'])
-            no_if_label.pack(anchor="w", padx=10, pady=5)
+    # ---- sidebar
+    def _build_sidebar(self):
+        self.sidebar = QFrame()
+        self.sidebar.setObjectName("Sidebar")
+        self.sidebar.setFixedWidth(236)
+        sb = QVBoxLayout(self.sidebar)
+        sb.setContentsMargins(16, 24, 16, 16)
+        sb.setSpacing(6)
+
+        brand = QHBoxLayout()
+        brand.setSpacing(12)
+        logo = QLabel()
+        logo.setPixmap(self.logo_pixmap)
+        logo.setFixedSize(44, 44)
+        brand.addWidget(logo)
+        col = QVBoxLayout()
+        col.setSpacing(3)
+        title = QLabel("Iran DNS\nSwitcher")
+        title.setObjectName("Brand")
+        title.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        ver = QLabel(self.current_version)
+        ver.setObjectName("VerChip")
+        ver.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        col.addWidget(title)
+        col.addWidget(ver, 0, Qt.AlignmentFlag.AlignLeft)
+        brand.addLayout(col, 1)
+        sb.addLayout(brand)
+
+        self.subtitle_label = QLabel()
+        self.subtitle_label.setObjectName("Faint")
+        self.subtitle_label.setWordWrap(True)
+        self.reg_text(self.subtitle_label, "Fast & Easy DNS Configuration for Iran")
+        sb.addSpacing(6)
+        sb.addWidget(self.subtitle_label)
+        sb.addSpacing(18)
+
+        self.nav_dns = NavButton("globe", "", checkable=True)
+        self.url_scanner_btn = NavButton("search", "")
+        self.network_btn = NavButton("wifi", "")
+        self.settings_nav = NavButton("sliders", "", checkable=True)
+        group = QButtonGroup(self)
+        group.setExclusive(True)
+        group.addButton(self.nav_dns)
+        group.addButton(self.settings_nav)
+        self.reg_text(self.nav_dns, "DNS")
+        self.reg_text(self.url_scanner_btn, "URL Scanner")
+        self.reg_text(self.network_btn, "Network")
+        self.reg_text(self.settings_nav, "Settings")
+        self.nav_dns.clicked.connect(lambda: self.pages.setCurrentIndex(0))
+        self.settings_nav.clicked.connect(lambda: self.pages.setCurrentIndex(1))
+        self.url_scanner_btn.clicked.connect(self.show_url_scanner_window)
+        self.network_btn.clicked.connect(lambda: self.toggle_network_menu(self.network_btn))
+        for b in (self.nav_dns, self.url_scanner_btn, self.network_btn, self.settings_nav):
+            sb.addWidget(b)
+
+        sb.addStretch(1)
+        hl = QFrame()
+        hl.setObjectName("HLine")
+        sb.addWidget(hl)
+        sb.addSpacing(6)
+
+        self.help_btn = NavButton("help", "", mini=True)
+        self.log_btn = NavButton("file", "", mini=True)
+        self.update_dns_btn = NavButton("refresh", "", mini=True)
+        self.reg_text(self.help_btn, "Help")
+        self.reg_text(self.log_btn, "Log")
+        self.reg_text(self.update_dns_btn, "Update DNS List")
+        self.help_btn.clicked.connect(self.open_help_pdf)
+        self.log_btn.clicked.connect(self.show_log_window)
+        self.update_dns_btn.clicked.connect(self.update_dns_list_from_github)
+        for b in (self.help_btn, self.log_btn, self.update_dns_btn):
+            sb.addWidget(b)
+
+        sb.addSpacing(8)
+        self.dev_label = QLabel()
+        self.dev_label.setObjectName("Faint")
+        self.dev_label.setWordWrap(True)
+        self.dev_label.setContentsMargins(8, 0, 8, 0)
+        self.contact_link = QLabel()
+        self.contact_link.setObjectName("Link")
+        self.contact_link.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.contact_link.setContentsMargins(8, 0, 8, 0)
+        self.contact_link.mousePressEvent = lambda e: self.open_link("https://mehrshadasgary.ir")
+        sb.addWidget(self.dev_label)
+        sb.addWidget(self.contact_link)
+        return self.sidebar
+
+    # ---- home page
+    def _build_home_page(self):
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(16)
+
+        head = QHBoxLayout()
+        col = QVBoxLayout()
+        col.setSpacing(2)
+        self.section_title = QLabel()
+        self.section_title.setObjectName("H1")
+        self.hint_label = QLabel()
+        self.hint_label.setObjectName("Faint")
+        self.reg_text(self.section_title, "Select DNS Provider:")
+        self.reg_text(self.hint_label, "Click a card to apply that DNS")
+        col.addWidget(self.section_title)
+        col.addWidget(self.hint_label)
+        head.addLayout(col, 1)
+        self.adapter_chip = QPushButton()
+        self.adapter_chip.setObjectName("AdapterChip")
+        self.adapter_chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        bind_icon(self.adapter_chip, "wifi", "muted", 16)
+        self.adapter_chip.clicked.connect(lambda: self.toggle_network_menu(self.adapter_chip))
+        head.addWidget(self.adapter_chip, 0, Qt.AlignmentFlag.AlignTop)
+        lay.addLayout(head)
+
+        tools = QHBoxLayout()
+        tools.setSpacing(8)
+        self.current_dns_btn = make_button("", "soft", "eye")
+        self.ping_current_btn = make_button("", "soft", "activity")
+        self.ping_all_btn = make_button("", "soft", "zap")
+        self.add_custom_dns_btn = make_button("", "soft", "plus")
+        self.reg_text(self.current_dns_btn, "Show Current DNS")
+        self.reg_text(self.ping_current_btn, "Ping Current DNS")
+        self.reg_text(self.ping_all_btn, "Ping All DNS")
+        self.reg_text(self.add_custom_dns_btn, "Add Custom DNS")
+        self.current_dns_btn.clicked.connect(self.show_current_dns)
+        self.ping_current_btn.clicked.connect(self.ping_current_dns)
+        self.ping_all_btn.clicked.connect(self.ping_all_dns)
+        self.add_custom_dns_btn.clicked.connect(self.open_add_custom_dns_window)
+        for b in (self.current_dns_btn, self.ping_current_btn, self.ping_all_btn, self.add_custom_dns_btn):
+            b.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            tools.addWidget(b, 1)
+        lay.addLayout(tools)
+
+        tabs = QHBoxLayout()
+        self.category_seg = Segmented([(c, self.tr(c)) for c in CATEGORIES], per_item_accent=True)
+        self.category_seg.changed.connect(self.display_dns_for_category)
+        self.category_buttons = self.category_seg.buttons
+        tabs.addWidget(self.category_seg)
+        tabs.addStretch(1)
+        self.default_btn = make_button("", "soft", "reset")
+        self.reg_text(self.default_btn, "Default DNS")
+        self.default_btn.clicked.connect(lambda: self.change_dns("auto", "Default (DHCP)"))
+        tabs.addWidget(self.default_btn)
+        lay.addLayout(tabs)
+
+        self.dns_grid = CardGrid()
+        lay.addWidget(self.dns_grid, 1)
+        return page
+
+    # ---- settings page
+    def _setting_row(self, title_key, desc_key, widget, last=False):
+        row = QFrame()
+        row.setObjectName("Row")
+        if last:
+            row.setStyleSheet("QFrame#Row { border-bottom: none; }")
+        h = QHBoxLayout(row)
+        h.setContentsMargins(4, 14, 4, 14)
+        h.setSpacing(18)
+        col = QVBoxLayout()
+        col.setSpacing(3)
+        t = QLabel()
+        t.setObjectName("H2")
+        self.reg_text(t, title_key)
+        col.addWidget(t)
+        if desc_key:
+            d = QLabel()
+            d.setObjectName("Muted")
+            d.setWordWrap(True)
+            self.reg_text(d, desc_key)
+            col.addWidget(d)
+        h.addLayout(col, 1)
+        h.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+        return row
+
+    def _settings_card(self, title_key):
+        card = QFrame()
+        card.setObjectName("Card")
+        v = QVBoxLayout(card)
+        v.setContentsMargins(22, 18, 22, 8)
+        v.setSpacing(0)
+        lbl = QLabel()
+        lbl.setObjectName("SectionLabel")
+        self.reg_text(lbl, title_key)
+        self._section_labels.append(lbl)
+        v.addWidget(lbl)
+        return card, v
+
+    def _build_settings_page(self):
+        self._switches = []
+        self._section_labels = []
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget()
+        inner.setObjectName("SettingsInner")
+        lay = QVBoxLayout(inner)
+        lay.setContentsMargins(0, 0, 8, 12)
+        lay.setSpacing(16)
+
+        title = QLabel()
+        title.setObjectName("H1")
+        self.reg_text(title, "Settings")
+        lay.addWidget(title)
+
+        def switch(attr_getter, handler):
+            sw = ToggleSwitch()
+            sw.set_checked_silent(attr_getter())
+            sw.toggled.connect(handler)
+            self._switches.append(sw)
+            return sw
+
+        # General
+        card, v = self._settings_card("General")
+        self.sw_startup = switch(lambda: self.startup_enabled, self._on_startup_toggled)
+        self.sw_tray = switch(lambda: self.tray_enabled, self._on_tray_toggled)
+        v.addWidget(self._setting_row("Run on Windows Startup",
+                                      "Launch automatically when you sign in to Windows", self.sw_startup))
+        v.addWidget(self._setting_row("Minimize to System Tray",
+                                      "Keep running in the system tray when the window is closed",
+                                      self.sw_tray, last=True))
+        lay.addWidget(card)
+
+        # Connection
+        card, v = self._settings_card("Connection")
+        self.sw_ipv6 = switch(lambda: self.ipv6_enabled, self._on_ipv6_toggled)
+        self.sw_doh = switch(lambda: self.doh_enabled, self._on_doh_toggled)
+        v.addWidget(self._setting_row(
+            "Enable IPv6 Support",
+            "If enabled without custom IPv6 servers, it blocks IPv6 traffic to prevent your real ISP DNS from leaking.",
+            self.sw_ipv6))
+        v.addWidget(self._setting_row(
+            "Enable DoH (Windows 11+)",
+            "Encrypts your DNS requests. This increases privacy and helps bypass deep packet inspection (DPI). Recommended for Windows 11+.",
+            self.sw_doh, last=True))
+        lay.addWidget(card)
+
+        # Appearance
+        card, v = self._settings_card("Appearance")
+        self.theme_seg = Segmented([("Dark", self.tr("Dark")), ("Light", self.tr("Light"))])
+        self.theme_seg.set_current(self.theme)
+        self.theme_seg.changed.connect(self.change_theme)
+        self.lang_seg = Segmented([("English", "English"), ("Persian", "فارسی")])
+        self.lang_seg.set_current(self.language)
+        self.lang_seg.changed.connect(self.change_language)
+        v.addWidget(self._setting_row("Theme", None, self.theme_seg))
+        v.addWidget(self._setting_row("Language", None, self.lang_seg, last=True))
+        lay.addWidget(card)
+
+        # Help / FAQ
+        card, v = self._settings_card("Help / FAQ")
+        faq = [("1. URL Scanner:", "Enter a blocked website URL. The scanner tests all DNS servers and finds the ones that bypass the block."),
+               ("2. DoH (DNS over HTTPS):", "Encrypts your DNS requests. This increases privacy and helps bypass deep packet inspection (DPI). Recommended for Windows 11+."),
+               ("3. IPv6 Anti-Leak:", "If enabled without custom IPv6 servers, it blocks IPv6 traffic to prevent your real ISP DNS from leaking."),
+               ("4. Network Selection:", "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter from the 'Network' menu.")]
+        for i, (k, d) in enumerate(faq):
+            v.addWidget(self._setting_row(k, d, QWidget(), last=(i == len(faq) - 1)))
+        lay.addWidget(card)
+
+        # About
+        card, v = self._settings_card("About")
+        about = QFrame()
+        about.setObjectName("Row")
+        about.setStyleSheet("QFrame#Row { border-bottom: none; }")
+        h = QHBoxLayout(about)
+        h.setContentsMargins(4, 12, 4, 14)
+        col = QVBoxLayout()
+        col.setSpacing(3)
+        name = QLabel(f"{APP_TITLE}  {self.current_version}")
+        name.setObjectName("H2")
+        name.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.about_dev = QLabel()
+        self.about_dev.setObjectName("Muted")
+        self.reg_text(self.about_dev, "Developed by Mehrshad Asgary")
+        col.addWidget(name)
+        col.addWidget(self.about_dev)
+        h.addLayout(col, 1)
+        self.check_update_btn = make_button("", "soft", "refresh")
+        self.reg_text(self.check_update_btn, "Check for Updates")
+        self.check_update_btn.clicked.connect(lambda: self.check_for_updates(manual=True))
+        h.addWidget(self.check_update_btn)
+        v.addWidget(about)
+        lay.addWidget(card)
+        lay.addStretch(1)
+
+        scroll.setWidget(inner)
+        return scroll
+
+    # ---- status bar
+    def _build_status_bar(self):
+        bar = QFrame()
+        bar.setObjectName("StatusBar")
+        h = QHBoxLayout(bar)
+        h.setContentsMargins(18, 12, 18, 12)
+        h.setSpacing(12)
+        self.status_dot = QLabel()
+        self.status_dot.setObjectName("StatusDot")
+        self.status_dot.setProperty("kind", "success")
+        self.status_label = QLabel()
+        self.status_label.setWordWrap(True)
+        h.addWidget(self.status_dot, 0, Qt.AlignmentFlag.AlignVCenter)
+        h.addWidget(self.status_label, 1)
+        return bar
+
+    def set_status(self, text, kind="muted"):
+        self._status = (text, kind)
+        self._render_status()
+
+    def _render_status(self):
+        text, kind = self._status
+        color = PAL["muted"] if kind == "muted" else PAL[kind]
+        self.status_label.setText(text)
+        self.status_label.setStyleSheet(f"color: {color}; font-weight: 600;")
+        self.status_dot.setProperty("kind", kind)
+        repolish(self.status_dot)
+
+    # ---- texts
+    def update_ui_texts(self):
+        """Refreshes all static text when the language changes."""
+        for w, key in self._i18n:
+            try:
+                w.setText(self.tr(key))
+            except RuntimeError:
+                pass
+        self.dev_label.setText(f"{self.tr('Developed by Mehrshad Asgary')}")
+        self.contact_link.setText(self.tr("Contact Me") + "  ↗")
+        self.category_seg.set_texts({c: self.tr(c) for c in CATEGORIES})
+        self.theme_seg.set_texts({"Dark": self.tr("Dark"), "Light": self.tr("Light")})
+        self._update_adapter_chip()
+        self.set_status(self.tr("Ready to change DNS"), "success")
+        self.display_dns_for_category(self.current_category)
+
+    def _adapter_label(self):
+        return self.tr("Auto-detect (Default)") if self.selected_interface == "auto" else self.selected_interface
+
+    def _update_adapter_chip(self):
+        self.adapter_chip.setText(f"{self.tr('Network Adapter')}: {self._adapter_label()}  ▾")
+        self.adapter_chip.setToolTip(self.tr("Network"))
+
+    # ----------------------------------------------------------- network menu
+    def _popup_beside(self, menu, anchor, below=False):
+        size = menu.sizeHint()
+        rtl = anchor.isRightToLeft()
+        if below:
+            x = anchor.width() - size.width() if rtl else 0
+            pos = anchor.mapToGlobal(QPoint(x, anchor.height() + 6))
         else:
-            for interface in interfaces:
-                rb = ctk.CTkRadioButton(
-                    menu_frame, text=interface,
-                    variable=self.selected_interface_var,
-                    value=interface,
-                    command=lambda i=interface: self.select_interface_from_menu(i)
-                )
-                rb.pack(anchor="w", padx=10, pady=5)
+            x = -size.width() - 8 if rtl else anchor.width() + 8
+            pos = anchor.mapToGlobal(QPoint(x, 0))
+        menu.popup(pos)
 
-        self.network_menu_window.bind("<FocusOut>", lambda e: self.network_menu_window.destroy())
-        self.network_menu_window.focus_set()
+    def toggle_network_menu(self, anchor=None):
+        """Loads the adapters (off the UI thread) and shows them in a popup menu."""
+        if self._loading_ifaces:
+            return
+        self._loading_ifaces = True
+        anchor = anchor or self.network_btn
+
+        def work():
+            interfaces = self.get_all_network_interfaces()
+            self.ui(self._show_network_menu, interfaces, anchor)
+        threading.Thread(target=work, daemon=True).start()
+
+    def _show_network_menu(self, interfaces, anchor):
+        self._loading_ifaces = False
+        menu = styled_menu(self)
+        group = QActionGroup(menu)
+        group.setExclusive(True)
+
+        auto = QAction(self.tr("Auto-detect (Default)"), menu, checkable=True)
+        auto.setChecked(self.selected_interface == "auto")
+        auto.triggered.connect(lambda: self.select_interface_from_menu("auto"))
+        group.addAction(auto)
+        menu.addAction(auto)
+        menu.addSeparator()
+        if not interfaces:
+            none = menu.addAction(self.tr("No interfaces found"))
+            none.setEnabled(False)
+        else:
+            for name in interfaces:
+                act = QAction(name, menu, checkable=True)
+                act.setChecked(self.selected_interface == name)
+                act.triggered.connect(lambda _=False, n=name: self.select_interface_from_menu(n))
+                group.addAction(act)
+                menu.addAction(act)
+        menu.aboutToHide.connect(menu.deleteLater)
+        self._popup_beside(menu, anchor, below=(anchor is self.adapter_chip))
 
     def select_interface_from_menu(self, interface_name):
-        """Handles selection from the custom dropdown menu."""
-        self.select_interface(interface_name)
-        if self.network_menu_window is not None and self.network_menu_window.winfo_exists():
-            self.network_menu_window.destroy()
-            self.network_menu_window = None
+        self.selected_interface = "auto" if interface_name == "auto" else interface_name
+        self.select_interface("Auto-detect (Default)" if interface_name == "auto" else interface_name)
 
-    def display_dns_for_category(self, category_name):
-        self.log(f"Displaying DNS category: {category_name}")
-        self.current_category = category_name
-        
-        category_colors = {
-            "Iranian": self.colors['primary_accent_main_red'],
-            "Foreign": self.colors['dns_foreign_purple'],
-            "Custom": self.colors['custom_dns_blue']
-        }
-
-        for name, button in self.category_buttons.items():
-            if name == category_name:
-                button.configure(fg_color=category_colors.get(name))
-            else:
-                button.configure(fg_color=self.colors['secondary_accent_gray'])
-
-        for widget in self.dns_scroll_frame.winfo_children():
-            widget.destroy()
-
-        dns_list = self.dns_servers.get(category_name, {})
-        
-        if not dns_list:
-            no_dns_label = ctk.CTkLabel(self.dns_scroll_frame, text=self.tr("No DNS servers in '{category}' category.", category=self.tr(category_name)), font=self.font_info_text, text_color=self.colors['text_secondary'])
-            no_dns_label.pack(pady=20)
-            return
-
-        row, col = 0, 0
-        button_height = 70
-
-        self.ping_generation += 1
-        current_gen = self.ping_generation
-        self.active_ping_buttons.clear()
-
-        for dns_name, dns_values in dns_list.items():
-            base_color = category_colors.get(category_name)
-            hover_color = self.lighten_hex_color(base_color, 0.15)
-            
-            primary_display = dns_values[0] if dns_values[0] else (dns_values[2] if len(dns_values) > 2 else "")
-            secondary_display = dns_values[1] if dns_values[0] and len(dns_values) > 1 and dns_values[1] else (dns_values[3] if not dns_values[0] and len(dns_values) > 3 and dns_values[3] else "")
-            
-            button_text = f"{dns_name} | ...\n{primary_display}"
-            if secondary_display:
-                button_text += f" - {secondary_display}"
-
-            btn = ctk.CTkButton(
-                self.dns_scroll_frame, text=button_text, font=self.font_dns_button_name, 
-                fg_color=base_color, hover_color=hover_color,
-                text_color=self.colors['text_primary'],
-                command=lambda cat=category_name, name=dns_name: self.change_dns(cat, name),
-                height=button_height, corner_radius=8,
-            )
-            btn.grid(row=row, column=col, padx=5, pady=5, sticky='nsew')
-            
-            self.active_ping_buttons[dns_name] = btn
-
-            if category_name == "Custom":
-                btn.bind("<Button-3>", lambda event, name=dns_name: self.show_delete_menu(event, name))
-
-            col += 1
-            if col > 2:
-                col = 0
-                row += 1
-                
-        threading.Thread(target=self._run_live_pings, args=(dns_list, current_gen), daemon=True).start()
-
-    def _run_live_pings(self, dns_list, generation):
-        """Runs ping for the currently displayed category in the background."""
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-            futures = {}
-            for dns_name, dns_values in dns_list.items():
-                primary_ip = dns_values[0] if dns_values[0] else (dns_values[2] if len(dns_values) > 2 else "")
-                if primary_ip:
-                    futures[executor.submit(self.ping_dns_server, primary_ip)] = (dns_name, dns_values)
-
-            for future in concurrent.futures.as_completed(futures):
-                if self.ping_generation != generation:
-                    break 
-
-                dns_name, dns_values = futures[future]
-                try:
-                    latency, display_string = future.result()
-                    self.root.after(0, self._update_button_ping_text, dns_name, dns_values, display_string, generation)
-                except Exception as e:
-                    self.log(f"Live ping failed for {dns_name}: {e}")
-
-    def _update_button_ping_text(self, dns_name, dns_values, ping_str, generation):
-        """Updates the button text with the live ping result."""
-        if self.ping_generation != generation:
-            return
-        
-        if dns_name in self.active_ping_buttons:
-            btn = self.active_ping_buttons[dns_name]
-            
-            primary_display = dns_values[0] if dns_values[0] else (dns_values[2] if len(dns_values) > 2 else "")
-            secondary_display = dns_values[1] if dns_values[0] and len(dns_values) > 1 and dns_values[1] else (dns_values[3] if not dns_values[0] and len(dns_values) > 3 and dns_values[3] else "")
-            
-            new_text = f"{dns_name} | {ping_str}\n{primary_display}"
-            if secondary_display:
-                new_text += f" - {secondary_display}"
-            btn.configure(text=new_text)
+    def select_interface(self, interface_name):
+        self.log(f"User selected network interface: {interface_name}")
+        translated = self.tr("Auto-detect (Default)") if interface_name == "Auto-detect (Default)" else interface_name
+        self.set_status(self.tr("Network interface set to: {interface}").format(interface=translated), "muted")
+        self._update_adapter_chip()
 
     def get_all_network_interfaces(self):
         self.log("Attempting to get all network interfaces...")
         interfaces = []
         try:
-            cmd_config = 'netsh interface ip show config'
-            config_result = subprocess.run(cmd_config, shell=True, capture_output=True, text=True, encoding='oem', errors='ignore', timeout=10, creationflags=subprocess.CREATE_NO_WINDOW)
+            cmd_config = "netsh interface ip show config"
+            config_result = run_cmd(cmd_config, timeout=10)
             if config_result.returncode == 0 and config_result.stdout:
                 self.log("'netsh interface ip show config' executed successfully.")
-                interface_configs = config_result.stdout.strip().split('\n\n')
-                for config in interface_configs:
+                for config in config_result.stdout.strip().split("\n\n"):
                     match = re.search(r'Configuration for interface "(.+?)"', config, re.IGNORECASE)
                     if match:
                         interfaces.append(match.group(1).strip())
@@ -922,130 +1856,266 @@ class IranDNSSwitcher:
             self.log(f"An exception occurred in get_all_network_interfaces: {e}")
             return []
 
-    def select_interface(self, interface_name):
-        self.log(f"User selected network interface: {interface_name}")
-        if interface_name == "Auto-detect (Default)":
-            translated_interface = self.tr("Auto-detect (Default)")
-        else:
-            translated_interface = interface_name
-        self.status_label.configure(text=self.tr("Network interface set to: {interface}").format(interface=translated_interface), text_color=self.colors['text_secondary'])
+    # --------------------------------------------------------- DNS cards display
+    @staticmethod
+    def _display_ips(dns_values):
+        primary = dns_values[0] if dns_values[0] else (dns_values[2] if len(dns_values) > 2 else "")
+        secondary = dns_values[1] if dns_values[0] and len(dns_values) > 1 and dns_values[1] else (
+            dns_values[3] if not dns_values[0] and len(dns_values) > 3 and dns_values[3] else "")
+        return primary, secondary
 
-    def show_log_window(self):
-        if hasattr(self, 'log_window') and self.log_window.winfo_exists():
-            self.log_window.focus()
+    def display_dns_for_category(self, category_name):
+        self.log(f"Displaying DNS category: {category_name}")
+        self.current_category = category_name
+        self.category_seg.set_current(category_name)
+
+        dns_list = self.dns_servers.get(category_name, {})
+        self.ping_generation += 1
+        current_gen = self.ping_generation
+        self.active_ping_cards.clear()
+
+        if not dns_list:
+            self.dns_grid.set_empty(self._build_empty_state(category_name))
             return
 
-        self.log_window = ctk.CTkToplevel(self.root)
-        self.log_window.title(self.tr("Application Log"))
-        self.log_window.geometry("700x500")
-        self.log_window.attributes("-topmost", True)
-        self.log_window.transient(self.root)
+        cards = []
+        for dns_name, dns_values in dns_list.items():
+            primary, secondary = self._display_ips(dns_values)
+            has_v6 = len(dns_values) > 2 and bool(dns_values[2] or (len(dns_values) > 3 and dns_values[3]))
+            card = DnsCard(category_name, dns_name, primary, secondary, has_v6)
+            card.clicked.connect(lambda cat=category_name, name=dns_name: self.change_dns(cat, name))
+            if category_name == "Custom":
+                card.context_requested.connect(lambda pos, name=dns_name: self.show_delete_menu(pos, name))
+            self.active_ping_cards[dns_name] = card
+            cards.append(card)
+        self.dns_grid.set_items(cards)
+        threading.Thread(target=self._run_live_pings, args=(dns_list, current_gen), daemon=True).start()
 
-        if self.icon_path and os.path.exists(self.icon_path):
+    def _build_empty_state(self, category_name):
+        box = QFrame()
+        box.setObjectName("Card")
+        v = QVBoxLayout(box)
+        v.setContentsMargins(30, 38, 30, 38)
+        v.setSpacing(10)
+        v.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        ic = QLabel()
+        ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        bind_icon(ic, "server", "faint", 40)
+        title = QLabel(self.tr("No DNS servers in '{category}' category.", category=self.tr(category_name)))
+        title.setObjectName("H2")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setWordWrap(True)
+        v.addWidget(ic)
+        v.addWidget(title)
+        if category_name == "Custom":
+            sub = QLabel(self.tr("Add your own DNS servers and switch to them with one click."))
+            sub.setObjectName("Muted")
+            sub.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            sub.setWordWrap(True)
+            v.addWidget(sub)
+            btn = make_button(self.tr("Add Custom DNS"), "primary", "plus")
+            btn.clicked.connect(self.open_add_custom_dns_window)
+            v.addSpacing(8)
+            v.addWidget(btn, 0, Qt.AlignmentFlag.AlignCenter)
+        return box
+
+    def _run_live_pings(self, dns_list, generation):
+        """Runs ping for the currently displayed category in the background."""
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+            futures = {}
+            for dns_name, dns_values in dns_list.items():
+                primary_ip = dns_values[0] if dns_values[0] else (dns_values[2] if len(dns_values) > 2 else "")
+                if primary_ip:
+                    futures[executor.submit(self.ping_dns_server, primary_ip)] = (dns_name, dns_values)
+            for future in concurrent.futures.as_completed(futures):
+                if self.ping_generation != generation:
+                    break
+                dns_name, dns_values = futures[future]
+                try:
+                    latency, display_string = future.result()
+                    self.ui(self._update_button_ping_text, dns_name, dns_values, display_string, generation)
+                except Exception as e:
+                    self.log(f"Live ping failed for {dns_name}: {e}")
+
+    def _update_button_ping_text(self, dns_name, dns_values, ping_str, generation):
+        if self.ping_generation != generation:
+            return
+        card = self.active_ping_cards.get(dns_name)
+        if card is not None:
+            card.set_ping(ping_str)
+
+    def show_delete_menu(self, global_pos, dns_name):
+        """Right-click menu on a custom DNS card."""
+        menu = styled_menu(self)
+        act = menu.addAction(svg_icon("trash", PAL["error"], 16), self.tr("Delete '{name}'").format(name=dns_name))
+        act.triggered.connect(lambda: self.delete_custom_dns(dns_name))
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(global_pos)
+
+    # ------------------------------------------------------------------ Log / help
+    def show_log_window(self):
+        win = getattr(self, "log_window", None)
+        if win is not None:
             try:
-                self.log_window.after(200, lambda: self.log_window.iconbitmap(self.icon_path))
-            except Exception:
+                if win.isVisible():
+                    win.raise_()
+                    win.activateWindow()
+                    return
+            except RuntimeError:
                 pass
 
-        dialog_frame = ctk.CTkFrame(self.log_window, fg_color=self.colors['frame_bg'])
-        dialog_frame.pack(expand=True, fill="both", padx=10, pady=10)
-        
-        dialog_frame.rowconfigure(0, weight=1)
-        dialog_frame.columnconfigure(0, weight=1)
+        dlg = AppDialog(self, self.tr("Application Log"))
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dlg.resize(780, 540)
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(20, 20, 20, 18)
+        v.setSpacing(14)
+        head = QLabel(self.tr("Application Log"))
+        head.setObjectName("H1")
+        v.addWidget(head)
+        box = QPlainTextEdit()
+        box.setReadOnly(True)
+        box.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        box.setPlainText("\n".join(self.log_messages))
+        box.verticalScrollBar().setValue(box.verticalScrollBar().maximum())
+        v.addWidget(box, 1)
 
-        log_textbox = ctk.CTkTextbox(dialog_frame, wrap="word", font=self.font_info_text)
-        log_textbox.grid(row=0, column=0, columnspan=2, sticky="nsew", pady=(0, 10))
-        
-        log_content = "\n".join(self.log_messages)
-        log_textbox.insert("1.0", log_content)
-        log_textbox.configure(state="disabled")
+        def on_log(entry):
+            sb = box.verticalScrollBar()
+            at_end = sb.value() >= sb.maximum() - 4
+            box.appendPlainText(entry)
+            if at_end:
+                sb.setValue(sb.maximum())
+        self.log_added.connect(on_log)
+        dlg.destroyed.connect(lambda: self._safe_disconnect(self.log_added, on_log))
 
         def copy_log():
             self.log("Log content copied to clipboard.")
-            self.root.clipboard_clear()
-            self.root.clipboard_append(log_textbox.get("1.0", "end"))
-            messagebox.showinfo(self.tr("Copied"), self.tr("Log content has been copied to the clipboard."), parent=self.log_window)
+            QApplication.clipboard().setText(box.toPlainText())
+            self.msg_success(self.tr("Copied"), self.tr("Log content has been copied to the clipboard."), dlg)
 
-        copy_btn = ctk.CTkButton(dialog_frame, text=self.tr("Copy to Clipboard"), command=copy_log, font=self.font_button_main, fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover'])
-        copy_btn.grid(row=1, column=0, padx=5, pady=5)
-        
-        close_btn = ctk.CTkButton(dialog_frame, text=self.tr("Close"), command=self.log_window.destroy, font=self.font_button_main, fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover'])
-        close_btn.grid(row=1, column=1, padx=5, pady=5)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        copy_btn = make_button(self.tr("Copy to Clipboard"), "soft", "copy")
+        copy_btn.clicked.connect(copy_log)
+        close_btn = make_button(self.tr("Close"), "primary")
+        close_btn.setMinimumWidth(100)
+        close_btn.clicked.connect(dlg.close)
+        row.addWidget(copy_btn)
+        row.addWidget(close_btn)
+        v.addLayout(row)
+        self.log_window = dlg
+        dlg.show()
+
+    @staticmethod
+    def _safe_disconnect(signal, slot):
+        try:
+            signal.disconnect(slot)
+        except (TypeError, RuntimeError):
+            pass
 
     def open_help_pdf(self):
         """Opens the help.pdf file located in the application directory."""
-        base_dir = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+        base_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
         pdf_path = os.path.join(base_dir, "help.pdf")
-        
         self.log(f"Attempting to open help file at: {pdf_path}")
-        
         if os.path.exists(pdf_path):
             try:
                 os.startfile(pdf_path)
                 self.log("Help file opened successfully.")
             except Exception as e:
                 self.log(f"Failed to open help PDF: {e}")
-                messagebox.showerror(self.tr("Error"), self.tr("Failed to open link:\n{e}").format(e=e))
+                self.msg_error(self.tr("Error"), self.tr("Failed to open link:\n{e}").format(e=e))
         else:
             self.log("Help file not found.")
-            messagebox.showerror(self.tr("Error"), self.tr("Help file (help.pdf) not found."))
+            self.msg_error(self.tr("Error"), self.tr("Help file (help.pdf) not found."))
 
-    def check_for_updates(self):
+    # ----------------------------------------------------------------- updates
+    @staticmethod
+    def _version_tuple(v):
+        nums = re.findall(r"\d+", v or "")
+        return tuple(int(n) for n in nums)
+
+    def check_for_updates(self, manual=False):
+        if manual and self._in_main_thread():
+            self.set_status(self.tr("Checking for updates..."), "warning")
+            threading.Thread(target=self.check_for_updates, args=(True,), daemon=True).start()
+            return
         self.log("Checking for updates...")
         try:
             api_url = f"https://api.github.com/repos/{self.github_repo}/releases/latest"
             response = requests.get(api_url, timeout=5)
             response.raise_for_status()
-
-            latest_release_data = response.json()
-            latest_version = latest_release_data.get("tag_name")
-            release_url = latest_release_data.get("html_url")
+            data = response.json()
+            latest_version = data.get("tag_name")
+            release_url = data.get("html_url")
             self.log(f"Found latest version: {latest_version}. Current version: {self.current_version}")
 
-            if latest_version and latest_version > self.current_version:
+            try:
+                newer = self._version_tuple(latest_version) > self._version_tuple(self.current_version)
+            except Exception:
+                newer = bool(latest_version and latest_version > self.current_version)
+
+            if latest_version and newer:
                 self.log("New update is available.")
-                message = self.tr("A new version ({latest_version}) is available!\n\nYou are currently using version {current_version}.\n\nWould you like to go to the download page?").format(latest_version=latest_version, current_version=self.current_version)
-                if messagebox.askyesno(self.tr("Update Available"), message):
-                    self.open_link(release_url)
+                self.ui(self._prompt_update, latest_version, release_url)
             else:
                 self.log("Application is up to date.")
+                if manual:
+                    self.ui(self._notify_up_to_date)
         except requests.exceptions.RequestException as e:
             self.log(f"Could not check for updates (RequestException): {e}")
+            if manual:
+                self.ui(self._notify_update_error, str(e))
         except Exception as e:
             self.log(f"An unexpected error occurred during update check: {e}")
+            if manual:
+                self.ui(self._notify_update_error, str(e))
+
+    def _prompt_update(self, latest_version, release_url):
+        self.set_status(self.tr("New update is available."), "warning")
+        message = self.tr(
+            "A new version ({latest_version}) is available!\n\nYou are currently using version {current_version}.\n\nWould you like to go to the download page?"
+        ).format(latest_version=latest_version, current_version=self.current_version)
+        if self.ask_yes_no(self.tr("Update Available"), message):
+            self.open_link(release_url)
+
+    def _notify_up_to_date(self):
+        self.set_status(self.tr("Application is up to date."), "success")
+        self.msg_success(self.tr("Check for Updates"), self.tr("Application is up to date."))
+
+    def _notify_update_error(self, err):
+        self.set_status(self.tr("Update Error"), "error")
+        self.msg_error(self.tr("Update Error"), self.tr("A network error occurred while fetching the DNS list:\n\n{e}").format(e=err))
 
     def update_dns_list_from_github(self):
         """Starts the process of updating the DNS list from GitHub in a new thread."""
-        if messagebox.askyesno(self.tr("Update DNS List"), self.tr("This will fetch the latest DNS list from GitHub. Your custom DNS entries will not be affected.\n\nDo you want to continue?")):
-            self.status_label.configure(text=self.tr("Updating DNS list from GitHub..."), text_color=self.colors['warning'])
-            self.root.update_idletasks()
-            update_thread = threading.Thread(target=self._update_dns_list_threaded, daemon=True)
-            update_thread.start()
+        if self.ask_yes_no(self.tr("Update DNS List"),
+                           self.tr("This will fetch the latest DNS list from GitHub. Your custom DNS entries will not be affected.\n\nDo you want to continue?")):
+            self.set_status(self.tr("Updating DNS list from GitHub..."), "warning")
+            threading.Thread(target=self._update_dns_list_threaded, daemon=True).start()
 
     def _update_dns_list_threaded(self):
         """Fetches and processes the DNS list from GitHub using a plain text file."""
         self.log("Attempting to update DNS list from GitHub...")
         try:
-            headers = {'Cache-Control': 'no-cache', 'Pragma': 'no-cache'}
+            headers = {"Cache-Control": "no-cache", "Pragma": "no-cache"}
             dns_list_url = f"https://raw.githubusercontent.com/{self.github_repo}/main/dns_servers.txt"
             response = requests.get(dns_list_url, timeout=10, headers=headers)
             response.raise_for_status()
 
             file_content = response.text
-            if file_content.startswith('\ufeff'):
+            if file_content.startswith("\ufeff"):
                 self.log("Detected and stripped UTF-8 BOM from the beginning of the file.")
-                file_content = file_content.lstrip('\ufeff')
+                file_content = file_content.lstrip("\ufeff")
 
             new_iranian_dns = {}
             new_foreign_dns = {}
             current_category = None
-
-            lines = file_content.splitlines()
-            for line in lines:
+            for line in file_content.splitlines():
                 line = line.strip()
                 if not line:
                     continue
-                
                 if line.lower().startswith("category: iranian"):
                     current_category = "Iranian"
                 elif line.lower().startswith("category: foreign"):
@@ -1054,7 +2124,6 @@ class IranDNSSwitcher:
                     try:
                         name, ips_str = line.split(":", 1)
                         ips = [ip.strip() for ip in ips_str.split(",")]
-                        
                         if current_category == "Iranian":
                             new_iranian_dns[name.strip()] = ips
                         elif current_category == "Foreign":
@@ -1068,259 +2137,215 @@ class IranDNSSwitcher:
                 self.dns_servers["Iranian"] = new_iranian_dns
                 self.dns_servers["Foreign"] = new_foreign_dns
                 self.save_main_dns_list()
-                self.root.after(0, self.refresh_dns_display_after_update)
+                self.ui(self.refresh_dns_display_after_update)
             else:
-                self.root.after(0, lambda: messagebox.showerror(self.tr("Update Error"), self.tr("The fetched DNS list from GitHub is empty or has an invalid format.")))
-                self.root.after(0, lambda: self.status_label.configure(text=self.tr("✗ Error: Invalid DNS list format"), text_color=self.colors['error']))
-
+                self.ui(self.msg_error, self.tr("Update Error"), self.tr("The fetched DNS list from GitHub is empty or has an invalid format."))
+                self.ui(self.set_status, self.tr("✗ Error: Invalid DNS list format"), "error")
         except requests.exceptions.RequestException as e:
             self.log(f"Could not update DNS list (RequestException): {e}")
-            self.root.after(0, lambda: messagebox.showerror(self.tr("Update Error"), self.tr("A network error occurred while fetching the DNS list:\n\n{e}").format(e=e)))
-            self.root.after(0, lambda: self.status_label.configure(text=self.tr("✗ Error: Failed to fetch DNS list"), text_color=self.colors['error']))
+            self.ui(self.msg_error, self.tr("Update Error"), self.tr("A network error occurred while fetching the DNS list:\n\n{e}").format(e=e))
+            self.ui(self.set_status, self.tr("✗ Error: Failed to fetch DNS list"), "error")
         except Exception as e:
             self.log(f"An unexpected error occurred during DNS list update: {e}")
-            self.root.after(0, lambda: messagebox.showerror(self.tr("Update Error"), self.tr("An unexpected error occurred:\n\n{e}").format(e=e)))
-            self.root.after(0, lambda: self.status_label.configure(text=self.tr("✗ Error: Unexpected update failure"), text_color=self.colors['error']))
-                
+            self.ui(self.msg_error, self.tr("Update Error"), self.tr("An unexpected error occurred:\n\n{e}").format(e=e))
+            self.ui(self.set_status, self.tr("✗ Error: Unexpected update failure"), "error")
+
     def refresh_dns_display_after_update(self):
-        """Refreshes the UI after a successful DNS list update."""
         self.display_dns_for_category(self.current_category)
-        self.status_label.configure(text=self.tr("✓ DNS list updated successfully!"), text_color=self.colors['success'])
-        messagebox.showinfo(self.tr("Update Complete"), self.tr("The DNS list has been successfully updated from GitHub."))
+        self.set_status(self.tr("✓ DNS list updated successfully!"), "success")
+        self.msg_success(self.tr("Update Complete"), self.tr("The DNS list has been successfully updated from GitHub."))
 
-    def show_delete_menu(self, event, dns_name):
-        """Creates and displays a right-click context menu to delete a custom DNS."""
-
-        menu = tkinter.Menu(self.root, tearoff=0, bg=self.colors['frame_bg'][1],
-                             fg=self.colors['text_primary'][1])
-        
-        menu.add_command(label=self.tr("Delete '{name}'").format(name=dns_name),
-                          command=lambda: self.delete_custom_dns(dns_name))
-        
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
-
+    # -------------------------------------------------------------------- ping
     def ping_dns_server(self, ip_address):
         if sys.platform == "win32":
             command = ["ping", "-n", "1", "-w", "1000", ip_address]
         else:
             command = ["ping", "-c", "1", "-W", "1", ip_address]
-
         try:
             startupinfo = None
             if sys.platform == "win32":
                 startupinfo = subprocess.STARTUPINFO()
                 startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
                 startupinfo.wShowWindow = subprocess.SW_HIDE
-
-            result = subprocess.run(
-                command, capture_output=True, text=True, encoding='oem', 
-                errors='ignore', timeout=2, startupinfo=startupinfo
-            )
-
+            kwargs = dict(capture_output=True, text=True, errors="ignore", timeout=2, startupinfo=startupinfo)
+            if sys.platform == "win32":
+                kwargs["encoding"] = "oem"
+            result = subprocess.run(command, **kwargs)
             output = result.stdout
-
             if result.returncode == 0:
-                match = re.search(r"time(?:<|=)(\d+(?:\.\d+)?)ms", output)
+                match = re.search(r"time(?:<|=)(\d+(?:\.\d+)?)\s?ms", output)
                 if match:
                     latency = float(match.group(1))
                     return latency, f"{int(latency)} ms"
-            
             if "Request timed out" in output or "Destination host unreachable" in output:
-                return float('inf'), "Timeout"
-
-            return float('inf'), "Failed"
-
+                return float("inf"), "Timeout"
+            return float("inf"), "Failed"
         except subprocess.TimeoutExpired:
-            return float('inf'), "Timeout"
+            return float("inf"), "Timeout"
         except Exception as e:
             self.log(f"Ping error for {ip_address}: {e}")
-            return float('inf'), "Error"
+            return float("inf"), "Error"
 
     def ping_all_dns(self):
-        self.status_label.configure(text=self.tr("Pinging all DNS servers..."),
-                                     text_color=self.colors['warning'])
-        self.root.update_idletasks()
-        ping_all_thread = threading.Thread(target=self._ping_all_dns_threaded,
-                                            daemon=True)
-        ping_all_thread.start()
+        self.set_status(self.tr("Pinging all DNS servers..."), "warning")
+        threading.Thread(target=self._ping_all_dns_threaded, daemon=True).start()
 
     def _ping_all_dns_threaded(self):
-        ping_results = []
-        # Iterate through all categories and their DNS servers
+        jobs = []
         for category, dns_list in self.dns_servers.items():
             for name, ips in dns_list.items():
                 primary_ip = ips[0] if ips[0] else (ips[2] if len(ips) > 2 else "")
                 if not ips or not primary_ip:
                     continue
-                self.root.after(0, lambda n=name: self.status_label.configure(text=self.tr("Pinging {name}...").format(name=n)))
-                latency, display_string = self.ping_dns_server(primary_ip)
-                
-                if display_string in ["Timeout", "Failed", "Error"]:
-                    display_string = self.tr(display_string)
+                jobs.append((name, primary_ip))
 
-                ping_results.append({
-                    'name': name, 'ip': primary_ip,
-                    'latency': latency, 'display': display_string
-                })
-        
-        sorted_results = sorted(ping_results, key=lambda x: x['latency'])
-        self.root.after(0, lambda: self._update_all_ping_results_ui(sorted_results))
+        def one(job):
+            name, ip = job
+            self.ui(self.set_status, self.tr("Pinging {name}...").format(name=name), "warning")
+            latency, display_string = self.ping_dns_server(ip)
+            if display_string in ["Timeout", "Failed", "Error"]:
+                display_string = self.tr(display_string)
+            return {"name": name, "ip": ip, "latency": latency, "display": display_string}
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+            ping_results = list(ex.map(one, jobs))
+        sorted_results = sorted(ping_results, key=lambda x: x["latency"])
+        self.ui(self._update_all_ping_results_ui, sorted_results)
+
+    @staticmethod
+    def _latency_tone(display):
+        m = re.match(r"\s*(\d+)\s*ms", display)
+        if not m:
+            return "bad"
+        v = int(m.group(1))
+        return "ok" if v < 80 else "mid" if v < 200 else "slow"
 
     def _update_all_ping_results_ui(self, results):
-        if hasattr(self, 'all_ping_window') and self.all_ping_window.winfo_exists():
-            self.all_ping_window.destroy()
-
-        self.all_ping_window = ctk.CTkToplevel(self.root)
-        self.all_ping_window.title(self.tr("All DNS Ping Results"))
-        self.all_ping_window.geometry("450x450") 
-        self.all_ping_window.resizable(False, False)
-        self.all_ping_window.attributes("-topmost", True)
-        self.all_ping_window.transient(self.root)
-
-        if self.icon_path and os.path.exists(self.icon_path):
+        old = getattr(self, "all_ping_window", None)
+        if old is not None:
             try:
-                self.all_ping_window.after(200, lambda: self.all_ping_window.iconbitmap(self.icon_path))
-            except Exception:
+                old.close()
+            except RuntimeError:
                 pass
 
-        dialog_frame = ctk.CTkFrame(self.all_ping_window, fg_color=self.colors['frame_bg'])
-        dialog_frame.pack(expand=True, fill="both", padx=20, pady=20)
+        dlg = AppDialog(self, self.tr("All DNS Ping Results"))
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dlg.resize(560, 620)
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(22, 22, 22, 18)
+        v.setSpacing(14)
+        head = QLabel(self.tr("Ping Results (Sorted by Latency):"))
+        head.setObjectName("H2")
+        head.setWordWrap(True)
+        v.addWidget(head)
 
-        ctk.CTkLabel(dialog_frame, text=self.tr("Ping Results (Sorted by Latency):"), 
-                     font=self.font_section_title,
-                       text_color=self.colors['text_primary']).pack(anchor='w', pady=(0,10))
+        cols = QHBoxLayout()
+        cols.setContentsMargins(14, 0, 14, 0)
+        for text, stretch, align in ((self.tr("DNS Name"), 4, Qt.AlignmentFlag.AlignLeft),
+                                     (self.tr("Primary IP"), 4, Qt.AlignmentFlag.AlignLeft),
+                                     (self.tr("Latency"), 2, Qt.AlignmentFlag.AlignRight)):
+            l = QLabel(text)
+            l.setObjectName("Faint")
+            l.setAlignment(align | Qt.AlignmentFlag.AlignVCenter)
+            cols.addWidget(l, stretch)
+        v.addLayout(cols)
 
-        results_frame = ctk.CTkScrollableFrame(dialog_frame,
-                                                fg_color="transparent")
-        results_frame.pack(fill='both', expand=True,
-                            pady=(0, 10))
-
-        header_font = ctk.CTkFont(family="Segoe UI", size=12, weight="bold")
-
-        results_frame.columnconfigure(0, weight=2)
-        results_frame.columnconfigure(1, weight=1)
-        results_frame.columnconfigure(2, weight=1)
-
-        ctk.CTkLabel(results_frame, text=self.tr("DNS Name"),
-                      font=header_font,
-                        text_color=self.colors['text_secondary']).grid(row=0, column=0, padx=5, pady=2, sticky='w')
-        
-        ctk.CTkLabel(results_frame, text=self.tr("Primary IP"),
-                      font=header_font,
-                        text_color=self.colors['text_secondary']).grid(row=0, column=1, padx=5, pady=2, sticky='w')
-        
-        ctk.CTkLabel(results_frame,
-                      text=self.tr("Latency"),
-                      font=header_font,
-                        text_color=self.colors['text_secondary']).grid(row=0, column=2, padx=5, pady=2, sticky='w')
-
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = QWidget()
+        inner.setObjectName("GridInner")
+        rows = QVBoxLayout(inner)
+        rows.setContentsMargins(0, 0, 6, 0)
+        rows.setSpacing(6)
         for i, res in enumerate(results):
-            row_num = i + 1
-            text_color = self.colors['success'] if "ms" in res['display'] else self.colors['error']
-            
-            ctk.CTkLabel(results_frame,
-                          text=res['name'], font=self.font_info_text,
-                            text_color=self.colors['text_primary']).grid(row=row_num, column=0, padx=5, pady=1, sticky='w')
-            
-            ctk.CTkLabel(results_frame,
-                          text=res['ip'], font=self.font_info_text,
-                            text_color=self.colors['text_primary']).grid(row=row_num, column=1, padx=5, pady=1, sticky='w')
-            
-            ctk.CTkLabel(results_frame,
-                          text=res['display'],
-                            font=self.font_info_text,
-                              text_color=text_color).grid(row=row_num, column=2, padx=5, pady=1, sticky='w')
-        
-        button_frame = ctk.CTkFrame(dialog_frame, fg_color="transparent")
-        button_frame.pack(pady=(10,0))
-        
-        if results and results[0]['latency'] != float('inf'):
-            fastest_dns = results[0]
-            connect_btn = ctk.CTkButton(
-                button_frame,
-                text=self.tr("Connect to Fastest: {name}").format(name=fastest_dns['name']),
-                command=lambda: self.connect_to_fastest_dns(fastest_dns),
-                font=self.font_button_main,
-                fg_color=self.colors['success'],
-                hover_color=self.lighten_hex_color(self.colors['success'], 0.15)
-            )
-            connect_btn.pack(side="left", padx=(0, 10))
+            row = QFrame()
+            row.setObjectName("ResultRow")
+            row.setProperty("best", bool(i == 0 and res["latency"] != float("inf")))
+            h = QHBoxLayout(row)
+            h.setContentsMargins(14, 10, 14, 10)
+            name = ElidedLabel(res["name"])
+            ip = QLabel(res["ip"])
+            ip.setObjectName("Mono")
+            ip.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            badge = QLabel(res["display"])
+            badge.setObjectName("Badge")
+            badge.setProperty("tone", self._latency_tone(res["display"]))
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            h.addWidget(name, 4)
+            h.addWidget(ip, 4)
+            h.addWidget(badge, 0, Qt.AlignmentFlag.AlignRight)
+            rows.addWidget(row)
+        rows.addStretch(1)
+        scroll.setWidget(inner)
+        v.addWidget(scroll, 1)
 
-        close_btn = ctk.CTkButton(
-            button_frame, text=self.tr("Close"),
-              command=self.all_ping_window.destroy,
-            font=self.font_button_main,
-              fg_color=self.colors['secondary_accent_gray'],
-            hover_color=self.colors['secondary_accent_gray_hover']
-        )
-        close_btn.pack(side="left")
+        btns = QHBoxLayout()
+        btns.setSpacing(10)
+        btns.addStretch(1)
+        if results and results[0]["latency"] != float("inf"):
+            fastest = results[0]
+            connect_btn = make_button(self.tr("Connect to Fastest: {name}").format(name=fastest["name"]), "success", "zap")
+            connect_btn.clicked.connect(lambda: self.connect_to_fastest_dns(fastest))
+            btns.addWidget(connect_btn)
+        close_btn = make_button(self.tr("Close"), "soft")
+        close_btn.clicked.connect(dlg.close)
+        btns.addWidget(close_btn)
+        v.addLayout(btns)
 
-        self.status_label.configure(text=self.tr("Ping test complete. Results are ready."),
-                                     text_color=self.colors['success'])
+        self.all_ping_window = dlg
+        dlg.show()
+        self.set_status(self.tr("Ping test complete. Results are ready."), "success")
 
     def connect_to_fastest_dns(self, fastest_dns_info):
         """Finds the full DNS info and applies the settings for the fastest DNS."""
-        dns_name = fastest_dns_info['name']
+        dns_name = fastest_dns_info["name"]
         self.log(f"User requested to connect to the fastest DNS: {dns_name}")
-
         dns_servers_list = None
         found_category = None
-
         for category, dns_list in self.dns_servers.items():
             if dns_name in dns_list:
                 dns_servers_list = dns_list[dns_name]
                 found_category = category
                 break
-        
         if dns_servers_list:
             self.log(f"Found '{dns_name}' in category '{found_category}' with IPs: {dns_servers_list}")
-            
-            if hasattr(self, 'all_ping_window') and self.all_ping_window.winfo_exists():
-                self.all_ping_window.destroy()
-            
+            win = getattr(self, "all_ping_window", None)
+            if win is not None:
+                try:
+                    win.close()
+                except RuntimeError:
+                    pass
             self._apply_dns_settings(dns_name, dns_servers_list)
         else:
             self.log(f"Error: Could not find the DNS server details for '{dns_name}' in self.dns_servers dictionary.")
-            messagebox.showerror(self.tr("Error"), self.tr("An error occurred. Could not find the details for '{name}' to apply the settings.").format(name=dns_name), parent=self.root)
+            self.msg_error(self.tr("Error"), self.tr("An error occurred. Could not find the details for '{name}' to apply the settings.").format(name=dns_name))
 
     def ping_current_dns(self):
-        self.status_label.configure(text=self.tr("Pinging current DNS..."),
-                                     text_color=self.colors['warning'])
-        self.root.update_idletasks()
-        ping_thread = threading.Thread(target=self._ping_current_dns_threaded, daemon=True)
-        ping_thread.start()
+        self.set_status(self.tr("Pinging current DNS..."), "warning")
+        threading.Thread(target=self._ping_current_dns_threaded, daemon=True).start()
 
     def _get_current_dns_ips(self):
         try:
             interface_name = self.get_network_interface()
-            if not interface_name: return []
-
+            if not interface_name:
+                return []
             dns_servers_found = []
-            cli_encoding = 'oem'
-            
-            # Check IPv4
-            cmd_v4 = f'netsh interface ipv4 show dns name="{interface_name}"'
-            res_v4 = subprocess.run(cmd_v4, shell=True, capture_output=True, text=True, encoding=cli_encoding, errors='ignore', timeout=5)
-            for line in res_v4.stdout.split('\n'):
+            res_v4 = run_cmd(f'netsh interface ipv4 show dns name="{interface_name}"', timeout=5)
+            for line in res_v4.stdout.split("\n"):
                 parts = line.split()
                 if parts:
                     ip_cand = parts[-1]
                     if self.is_valid_ip(ip_cand) and ip_cand not in dns_servers_found:
                         dns_servers_found.append(ip_cand)
-
-            # Check IPv6
-            cmd_v6 = f'netsh interface ipv6 show dns name="{interface_name}"'
-            res_v6 = subprocess.run(cmd_v6, shell=True, capture_output=True, text=True, encoding=cli_encoding, errors='ignore', timeout=5)
-            for line in res_v6.stdout.split('\n'):
+            res_v6 = run_cmd(f'netsh interface ipv6 show dns name="{interface_name}"', timeout=5)
+            for line in res_v6.stdout.split("\n"):
                 parts = line.split()
                 if parts:
                     ip_cand = parts[-1]
                     if self.is_valid_ipv6(ip_cand) and ip_cand not in dns_servers_found:
                         dns_servers_found.append(ip_cand)
-
             return dns_servers_found
         except Exception as e:
             self.log(f"Error getting current DNS IPs: {e}")
@@ -1328,145 +2353,118 @@ class IranDNSSwitcher:
 
     def _ping_current_dns_threaded(self):
         current_dns_ips = self._get_current_dns_ips()
-        
         if not current_dns_ips:
-            self.root.after(0, lambda: messagebox.showwarning(self.tr("Ping Failed"),
-                                                               self.tr("Could not determine the current DNS server to ping.")))
-            self.root.after(0, lambda: self.status_label.configure(text=self.tr("Ping failed: No current DNS found."),
-                                                                    text_color=self.colors['error']))
+            self.ui(self.msg_warn, self.tr("Ping Failed"), self.tr("Could not determine the current DNS server to ping."))
+            self.ui(self.set_status, self.tr("Ping failed: No current DNS found."), "error")
             return
-
         primary_dns = current_dns_ips[0]
         latency, display_string = self.ping_dns_server(primary_dns)
-        
         if display_string in ["Timeout", "Failed", "Error"]:
             display_string = self.tr(display_string)
-        
         message = self.tr("Ping result for {ip}:\n\n{display}").format(ip=primary_dns, display=display_string)
-        self.root.after(0, lambda: messagebox.showinfo(self.tr("Current DNS Ping"), message))
-        
-        status_color = self.colors['success'] if "ms" in display_string else self.colors['error']
-        status_text = self.tr("Ping for {ip}: {display}").format(ip=primary_dns, display=display_string)
-        self.root.after(0, lambda: self.status_label.configure(text=status_text, text_color=status_color))
+        ok = "ms" in display_string
+        self.ui(self._msg, "success" if ok else "warning", self.tr("Current DNS Ping"), message)
+        self.ui(self.set_status, self.tr("Ping for {ip}: {display}").format(ip=primary_dns, display=display_string),
+                "success" if ok else "error")
 
-    def lighten_hex_color(self, hex_color, factor=0.2):
-        if isinstance(hex_color, tuple):
-            mode = ctk.get_appearance_mode()
-            hex_color = hex_color[1] if mode == "Dark" else hex_color[0]
-            
-        if not hex_color.startswith('#'): return hex_color
-        
-        hex_color = hex_color.lstrip('#')
-        rgb = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
-        
-        new_rgb = [min(255, max(0, int(val + (255 - val) * factor))) for val in rgb]
-            
-        return '#{:02x}{:02x}{:02x}'.format(*new_rgb)
-
+    # ----------------------------------------------------------- misc helpers
     def open_link(self, url):
         try:
             self.log(f"Opening link: {url}")
             webbrowser.open_new(url)
         except Exception as e:
             self.log(f"Failed to open link {url}: {e}")
-            messagebox.showerror(self.tr("Error"),
-                                  self.tr("Failed to open link:\n{e}").format(e=str(e)))
+            self.msg_error(self.tr("Error"), self.tr("Failed to open link:\n{e}").format(e=str(e)))
 
     def is_admin(self):
         try:
             is_admin = ctypes.windll.shell32.IsUserAnAdmin()
             self.log(f"Administrator check: IsUserAnAdmin() -> {is_admin}")
             return is_admin
-        except:
+        except Exception:
             self.log("Administrator check failed.")
             return False
-    
+
     def run_as_admin(self):
+        """Restarts the app elevated. Returns True when the elevated copy was launched."""
         self.log("Attempting to restart with administrator privileges.")
         try:
-            ctypes.windll.shell32.ShellExecuteW(
-                None, "runas", sys.executable, " ".join(sys.argv), None, 1
-            )
+            args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
+            params = subprocess.list2cmdline([a for a in args if a != "--elevated"] + ["--elevated"])
+            result = ctypes.windll.shell32.ShellExecuteW(None, "runas", sys.executable, params, None, 1)
+            if result > 32:
+                return True
+            self.log(f"ShellExecuteW returned {result} (UAC cancelled or failed).")
         except Exception as e:
             self.log(f"Failed to run as administrator: {e}")
-            messagebox.showerror(self.tr("Error"),
-                                  self.tr("Failed to run as administrator"))
-    
+        self.msg_error(self.tr("Error"), self.tr("Failed to run as administrator"))
+        return False
+
     def get_network_interface(self):
-        selected_interface = self.selected_interface_var.get()
+        """Returns the adapter name. Safe to call from worker threads (dialogs are marshalled)."""
+        selected_interface = self.selected_interface
         if selected_interface and selected_interface != "auto":
             self.log(f"Using user-selected interface: '{selected_interface}'")
             return selected_interface
 
         self.log("Auto-detecting active network interface...")
         try:
-            cmd_route = 'route print -4 0.0.0.0'
+            cmd_route = "route print -4 0.0.0.0"
             self.log(f"Executing command: {cmd_route}")
-            route_result = subprocess.run(cmd_route, shell=True,
-                                           capture_output=True,
-                                             text=True, encoding='utf-8',
-                                               errors='ignore',
-                                                 timeout=5)
-            
+            route_result = run_cmd(cmd_route, timeout=5, encoding="utf-8")
+
             active_interface_ip = None
             if route_result.returncode == 0:
                 self.log("'route print' executed successfully.")
-                for line in route_result.stdout.split('\n'):
-                    if line.strip().startswith('0.0.0.0'):
+                for line in route_result.stdout.split("\n"):
+                    if line.strip().startswith("0.0.0.0"):
                         parts = line.strip().split()
                         if len(parts) >= 4:
-                            active_interface_ip = parts[3]  
+                            active_interface_ip = parts[3]
                             self.log(f"Found active route IP: {active_interface_ip}")
                             break
             else:
                 self.log(f"Error executing 'route print'. Return code: {route_result.returncode}\nSTDOUT: {route_result.stdout}\nSTDERR: {route_result.stderr}")
-            
+
             if not active_interface_ip:
                 self.log("Could not determine the default route interface.")
-                messagebox.showwarning(self.tr("Network Error"),
-                                        self.tr("Could not determine the default route interface. Please check your internet connection."))
+                self.msg_warn(self.tr("Network Error"),
+                              self.tr("Could not determine the default route interface. Please check your internet connection."))
                 return None
 
-            cmd_config = 'netsh interface ip show config'
+            cmd_config = "netsh interface ip show config"
             self.log(f"Executing command: {cmd_config}")
-            config_result = subprocess.run(cmd_config, shell=True,
-                                            capture_output=True,
-                                              text=True,
-                                                encoding='oem',
-                                                errors='ignore',
-                                                  timeout=10)
+            config_result = run_cmd(cmd_config, timeout=10)
 
             if config_result.returncode == 0 and config_result.stdout:
                 self.log("'netsh show config' executed successfully.")
-                interface_configs = config_result.stdout.strip().split('\n\n')
-                for config in interface_configs:
+                for config in config_result.stdout.strip().split("\n\n"):
                     if active_interface_ip in config:
                         match = re.search(r'Configuration for interface "(.+?)"', config, re.IGNORECASE)
                         if match:
                             interface_name = match.group(1).strip()
                             self.log(f"Found active interface name: '{interface_name}' with IP {active_interface_ip}")
                             return interface_name
-            
+
             self.log(f"Could not match the active route IP {active_interface_ip} to a network interface.")
-            messagebox.showwarning("Network Interface", "Could not match the active route to a network interface.")
+            self.msg_warn("Network Interface", "Could not match the active route to a network interface.")
             return None
 
         except subprocess.TimeoutExpired as e:
             self.log(f"A network command timed out: {e}")
-            messagebox.showerror(self.tr("Timeout"),
-                                  self.tr("A network command timed out. Please try again."))
+            self.msg_error(self.tr("Timeout"), self.tr("A network command timed out. Please try again."))
             return None
         except Exception as e:
             self.log(f"An unexpected error occurred while detecting the network interface: {e}")
-            messagebox.showerror(self.tr("Network Interface Error"),
-                                  f"An unexpected error occurred while detecting the network interface: {e}")
+            self.msg_error(self.tr("Network Interface Error"),
+                           f"An unexpected error occurred while detecting the network interface: {e}")
             return None
-    
+
     def is_valid_ip(self, ip):
         """Checks if the provided string is a valid IPv4 address."""
         pattern = r"^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$"
         if re.match(pattern, ip):
-            parts = ip.split('.')
+            parts = ip.split(".")
             if all(0 <= int(part) <= 255 for part in parts):
                 return True
         return False
@@ -1476,184 +2474,124 @@ class IranDNSSwitcher:
         try:
             socket.inet_pton(socket.AF_INET6, ip)
             return True
-        except socket.error:
+        except (socket.error, OSError, ValueError):
             return False
 
-    def _add_context_menu(self, widget):
-        """Adds a right-click context menu (Cut, Copy, Paste) to the given entry widget."""
-        menu = tkinter.Menu(widget, tearoff=0, bg=self.colors['frame_bg'][1],
-                            fg=self.colors['text_primary'][1], activebackground=self.colors['secondary_accent_gray'][1],
-                            activeforeground=self.colors['text_primary'][1], bd=1, relief="solid")
-        
-
-        target = widget._entry if hasattr(widget, '_entry') else widget
-
-        menu.add_command(label=self.tr("Cut"), command=lambda: target.event_generate("<<Cut>>"))
-        menu.add_command(label=self.tr("Copy"), command=lambda: target.event_generate("<<Copy>>"))
-        menu.add_command(label=self.tr("Paste"), command=lambda: target.event_generate("<<Paste>>"))
-
-        def show_menu(event):
-            target.focus_set()
-            try:
-                menu.tk_popup(event.x_root, event.y_root)
-            finally:
-                menu.grab_release()
-
-        widget.bind("<Button-3>", show_menu)
-        if hasattr(widget, '_entry'):
-            widget._entry.bind("<Button-3>", show_menu)
-
+    # ------------------------------------------------------- custom DNS dialog
     def open_add_custom_dns_window(self):
-        """Opens a new window to add a custom DNS and manage backups."""
-        if hasattr(self, 'add_dns_window') and self.add_dns_window.winfo_exists():
-            self.add_dns_window.focus()
-            return
-
-        self.add_dns_window = ctk.CTkToplevel(self.root)
-        self.add_dns_window.title(self.tr("Manage Custom DNS"))
-        self.add_dns_window.geometry("400x480") 
-        self.add_dns_window.resizable(False, False)
-        self.add_dns_window.attributes("-topmost", True)
-        self.add_dns_window.transient(self.root)
-
-        if self.icon_path and os.path.exists(self.icon_path):
+        """Opens a window to add a custom DNS and manage backups."""
+        win = getattr(self, "add_dns_window", None)
+        if win is not None:
             try:
-                self.add_dns_window.after(200, lambda: self.add_dns_window.iconbitmap(self.icon_path))
-            except Exception:
+                if win.isVisible():
+                    win.raise_()
+                    win.activateWindow()
+                    return
+            except RuntimeError:
                 pass
 
-        dialog_frame = ctk.CTkFrame(self.add_dns_window,
-                                     fg_color=self.colors['frame_bg'])
-        dialog_frame.pack(expand=True,
-                           fill="both",
-                             padx=20,
-                               pady=20)
+        dlg = AppDialog(self, self.tr("Manage Custom DNS"))
+        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dlg.setFixedWidth(520)
+        v = QVBoxLayout(dlg)
+        v.setContentsMargins(26, 24, 26, 22)
+        v.setSpacing(12)
 
-        ctk.CTkLabel(dialog_frame, text=self.tr("Enter Custom DNS Servers:"), 
-                     font=self.font_section_title,
-                       text_color=self.colors['text_primary']).pack(anchor='w', pady=(0,15))
+        head = QLabel(self.tr("Enter Custom DNS Servers:"))
+        head.setObjectName("H1")
+        head.setWordWrap(True)
+        v.addWidget(head)
+        v.addSpacing(4)
 
-        name_entry = ctk.CTkEntry(
-            dialog_frame,
-            placeholder_text=self.tr("Custom DNS Name (e.g., My DNS)"),
-            font=self.font_info_text,
-            height=35
-        )
-        name_entry.pack(fill='x', pady=(0,10))
-        self._add_context_menu(name_entry)
+        def field(placeholder):
+            e = SmartLineEdit(self.tr, self.tr(placeholder))
+            e.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+            return e
 
-        primary_entry = ctk.CTkEntry(
-            dialog_frame,
-            placeholder_text=self.tr("Primary IPv4 (e.g., 8.8.8.8)"),
-            font=self.font_info_text,
-            height=35
-        )
-        primary_entry.pack(fill='x', pady=(0,10))
-        self._add_context_menu(primary_entry)
+        name_entry = field("Custom DNS Name (e.g., My DNS)")
+        primary_entry = field("Primary IPv4 (e.g., 8.8.8.8)")
+        secondary_entry = field("Secondary IPv4 (Optional)")
+        primary_ipv6_entry = field("Primary IPv6 (Optional)")
+        secondary_ipv6_entry = field("Secondary IPv6 (Optional)")
+        v.addWidget(name_entry)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(12)
+        grid.setVerticalSpacing(10)
+        lab4 = QLabel("IPv4")
+        lab4.setObjectName("SectionLabel")
+        lab6 = QLabel("IPv6")
+        lab6.setObjectName("SectionLabel")
+        grid.addWidget(lab4, 0, 0)
+        grid.addWidget(lab6, 0, 1)
+        grid.addWidget(primary_entry, 1, 0)
+        grid.addWidget(primary_ipv6_entry, 1, 1)
+        grid.addWidget(secondary_entry, 2, 0)
+        grid.addWidget(secondary_ipv6_entry, 2, 1)
+        v.addLayout(grid)
 
-        secondary_entry = ctk.CTkEntry(
-            dialog_frame,
-            placeholder_text=self.tr("Secondary IPv4 (Optional)"),
-            font=self.font_info_text,
-            height=35
-        )
-        secondary_entry.pack(fill='x', pady=(0,10))
-        self._add_context_menu(secondary_entry)
+        save_btn = make_button(self.tr("Save DNS"), "primary", "check")
+        save_btn.setDefault(True)
+        save_btn.clicked.connect(lambda: self.add_custom_dns(
+            name_entry.text(), primary_entry.text(), secondary_entry.text(),
+            primary_ipv6_entry.text(), secondary_ipv6_entry.text()))
+        for e in (name_entry, primary_entry, secondary_entry, primary_ipv6_entry, secondary_ipv6_entry):
+            e.returnPressed.connect(save_btn.click)
+        v.addSpacing(4)
+        v.addWidget(save_btn)
 
-        primary_ipv6_entry = ctk.CTkEntry(
-            dialog_frame,
-            placeholder_text=self.tr("Primary IPv6 (Optional)"),
-            font=self.font_info_text,
-            height=35
-        )
-        primary_ipv6_entry.pack(fill='x', pady=(0,10))
-        self._add_context_menu(primary_ipv6_entry)
+        v.addSpacing(6)
+        hl = QFrame()
+        hl.setObjectName("HLine")
+        v.addWidget(hl)
+        v.addSpacing(2)
+        backup_label = QLabel(self.tr("Backup & Restore:"))
+        backup_label.setObjectName("SectionLabel")
+        v.addWidget(backup_label)
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        export_btn = make_button(self.tr("Export JSON"), "soft", "upload")
+        import_btn = make_button(self.tr("Import JSON"), "soft", "download")
+        export_btn.clicked.connect(self.export_custom_dns)
+        import_btn.clicked.connect(self.import_custom_dns)
+        actions.addWidget(export_btn, 1)
+        actions.addWidget(import_btn, 1)
+        v.addLayout(actions)
 
-        secondary_ipv6_entry = ctk.CTkEntry(
-            dialog_frame,
-            placeholder_text=self.tr("Secondary IPv6 (Optional)"),
-            font=self.font_info_text,
-            height=35
-        )
-        secondary_ipv6_entry.pack(fill='x', pady=(0,15))
-        self._add_context_menu(secondary_ipv6_entry)
-
-        save_btn = ctk.CTkButton(
-            dialog_frame, text=self.tr("Save DNS"),
-            command=lambda: self.add_custom_dns(name_entry.get(),
-                                                 primary_entry.get(),
-                                                   secondary_entry.get(),
-                                                     primary_ipv6_entry.get(),
-                                                       secondary_ipv6_entry.get()),
-            font=self.font_button_main, fg_color=self.colors['secondary_accent_gray'],
-            hover_color=self.colors['secondary_accent_gray_hover']
-        )
-        save_btn.pack(pady=(0, 15))
-        
-        # --- Backup and Restore Section ---
-        separator = ctk.CTkFrame(dialog_frame, height=2, fg_color=self.colors['secondary_accent_gray'])
-        separator.pack(fill='x', pady=(0, 15))
-        
-        backup_label = ctk.CTkLabel(dialog_frame, text=self.tr("Backup & Restore:"), font=self.font_info_text, text_color=self.colors['text_secondary'])
-        backup_label.pack(anchor='w', pady=(0, 5))
-        
-        actions_frame = ctk.CTkFrame(dialog_frame, fg_color="transparent")
-        actions_frame.pack(fill='x')
-        
-        export_btn = ctk.CTkButton(
-            actions_frame, text=self.tr("Export JSON"), 
-            command=self.export_custom_dns, font=self.font_button_main, 
-            fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover']
-        )
-        export_btn.pack(side="left", expand=True, padx=(0, 5))
-        
-        import_btn = ctk.CTkButton(
-            actions_frame, text=self.tr("Import JSON"), 
-            command=self.import_custom_dns, font=self.font_button_main, 
-            fg_color=self.colors['secondary_accent_gray'], hover_color=self.colors['secondary_accent_gray_hover']
-        )
-        import_btn.pack(side="right", expand=True, padx=(5, 0))
+        self.add_dns_window = dlg
+        dlg.show()
+        name_entry.setFocus()
 
     def export_custom_dns(self):
         """Exports custom DNS servers to a JSON file."""
+        parent = getattr(self, "add_dns_window", None)
         if not self.dns_servers.get("Custom"):
-            messagebox.showinfo(self.tr("Export"), self.tr("No custom DNS servers found to export."), parent=self.add_dns_window)
+            self.msg_info(self.tr("Export"), self.tr("No custom DNS servers found to export."), parent)
             return
-
-        filepath = filedialog.asksaveasfilename(
-            parent=self.add_dns_window,
-            defaultextension=".json",
-            filetypes=[("JSON Files", "*.json")],
-            title=self.tr("Export Custom DNS"),
-            initialfile="IranDNSSwitcher_Backup.json"
-        )
-
+        filepath, _ = QFileDialog.getSaveFileName(
+            parent, self.tr("Export Custom DNS"), "IranDNSSwitcher_Backup.json", "JSON Files (*.json)")
         if filepath:
+            if not filepath.lower().endswith(".json"):
+                filepath += ".json"
             try:
-                with open(filepath, 'w', encoding='utf-8') as f:
+                with open(filepath, "w", encoding="utf-8") as f:
                     json.dump(self.dns_servers["Custom"], f, indent=4)
                 self.log(f"Exported custom DNS to: {filepath}")
-                messagebox.showinfo(self.tr("Export Successful"), self.tr("Custom DNS successfully exported to:\n{path}").format(path=filepath), parent=self.add_dns_window)
+                self.msg_success(self.tr("Export Successful"),
+                                 self.tr("Custom DNS successfully exported to:\n{path}").format(path=filepath), parent)
             except Exception as e:
                 self.log(f"Export failed: {e}")
-                messagebox.showerror(self.tr("Export Failed"), self.tr("Failed to export custom DNS:\n{e}").format(e=e), parent=self.add_dns_window)
+                self.msg_error(self.tr("Export Failed"), self.tr("Failed to export custom DNS:\n{e}").format(e=e), parent)
 
     def import_custom_dns(self):
         """Imports custom DNS servers from a JSON file."""
-        filepath = filedialog.askopenfilename(
-            parent=self.add_dns_window,
-            filetypes=[("JSON Files", "*.json")],
-            title=self.tr("Import Custom DNS")
-        )
-
+        parent = getattr(self, "add_dns_window", None)
+        filepath, _ = QFileDialog.getOpenFileName(parent, self.tr("Import Custom DNS"), "", "JSON Files (*.json)")
         if filepath:
             try:
-                with open(filepath, 'r', encoding='utf-8') as f:
+                with open(filepath, "r", encoding="utf-8") as f:
                     imported_data = json.load(f)
-
                 if not isinstance(imported_data, dict):
                     raise ValueError("Invalid format. Expected a dictionary structure.")
-
                 added_count = 0
                 for name, ips in imported_data.items():
                     if isinstance(ips, list) and len(ips) >= 1:
@@ -1661,21 +2599,23 @@ class IranDNSSwitcher:
                             self.dns_servers["Custom"][name] = ips
                             added_count += 1
                             self.log(f"Imported custom DNS: {name} -> {ips}")
-
                 if added_count > 0:
                     self.save_custom_dns()
                     if self.current_category == "Custom":
                         self.display_dns_for_category("Custom")
-                    messagebox.showinfo(self.tr("Import Successful"), self.tr("Successfully imported {count} new DNS entries.").format(count=added_count), parent=self.add_dns_window)
+                    self.msg_success(self.tr("Import Successful"),
+                                     self.tr("Successfully imported {count} new DNS entries.").format(count=added_count), parent)
                 else:
-                    messagebox.showinfo(self.tr("Import Info"), self.tr("No new DNS entries were found. All entries in the file already exist."), parent=self.add_dns_window)
-
+                    self.msg_info(self.tr("Import Info"),
+                                  self.tr("No new DNS entries were found. All entries in the file already exist."), parent)
             except Exception as e:
                 self.log(f"Import failed: {e}")
-                messagebox.showerror(self.tr("Import Failed"), self.tr("Failed to import custom DNS. Ensure it's a valid JSON file.\nError: {e}").format(e=e), parent=self.add_dns_window)
+                self.msg_error(self.tr("Import Failed"),
+                               self.tr("Failed to import custom DNS. Ensure it's a valid JSON file.\nError: {e}").format(e=e), parent)
 
     def add_custom_dns(self, custom_name, primary_dns, secondary_dns, primary_ipv6="", secondary_ipv6=""):
         """Validates and adds the new custom DNS to the list."""
+        win = getattr(self, "add_dns_window", None)
         custom_name = custom_name.strip()
         primary_dns = primary_dns.strip()
         secondary_dns = secondary_dns.strip()
@@ -1683,64 +2623,53 @@ class IranDNSSwitcher:
         secondary_ipv6 = secondary_ipv6.strip()
 
         if not primary_dns and not primary_ipv6:
-            messagebox.showerror(self.tr("Input Error"),
-                                  self.tr("Primary IP (IPv4 or IPv6) cannot be empty."),
-                                    parent=self.add_dns_window)
+            self.msg_error(self.tr("Input Error"), self.tr("Primary IP (IPv4 or IPv6) cannot be empty."), win)
+            return
+        if primary_dns and not self.is_valid_ip(primary_dns):
+            self.msg_error(self.tr("Invalid IP"), self.tr("The primary IPv4 address '{ip}' is not valid.").format(ip=primary_dns), win)
+            return
+        if secondary_dns and not self.is_valid_ip(secondary_dns):
+            self.msg_error(self.tr("Invalid IP"), self.tr("The secondary IPv4 address '{ip}' is not valid.").format(ip=secondary_dns), win)
+            return
+        if primary_ipv6 and not self.is_valid_ipv6(primary_ipv6):
+            self.msg_error(self.tr("Invalid IP"), self.tr("The primary IPv6 address '{ip}' is not valid.").format(ip=primary_ipv6), win)
+            return
+        if secondary_ipv6 and not self.is_valid_ipv6(secondary_ipv6):
+            self.msg_error(self.tr("Invalid IP"), self.tr("The secondary IPv6 address '{ip}' is not valid.").format(ip=secondary_ipv6), win)
             return
 
-        if primary_dns and not self.is_valid_ip(primary_dns):
-            messagebox.showerror(self.tr("Invalid IP"),
-                                  self.tr("The primary IPv4 address '{ip}' is not valid.").format(ip=primary_dns),
-                                    parent=self.add_dns_window)
-            return
-        
-        if secondary_dns and not self.is_valid_ip(secondary_dns):
-            messagebox.showerror(self.tr("Invalid IP"),
-                                  self.tr("The secondary IPv4 address '{ip}' is not valid.").format(ip=secondary_dns),
-                                    parent=self.add_dns_window)
-            return
-            
-        if primary_ipv6 and not self.is_valid_ipv6(primary_ipv6):
-            messagebox.showerror(self.tr("Invalid IP"),
-                                  self.tr("The primary IPv6 address '{ip}' is not valid.").format(ip=primary_ipv6),
-                                    parent=self.add_dns_window)
-            return
-            
-        if secondary_ipv6 and not self.is_valid_ipv6(secondary_ipv6):
-            messagebox.showerror(self.tr("Invalid IP"),
-                                  self.tr("The secondary IPv6 address '{ip}' is not valid.").format(ip=secondary_ipv6),
-                                    parent=self.add_dns_window)
-            return
-        
         if not custom_name:
             ip_for_name = primary_dns if primary_dns else primary_ipv6
             custom_name = f"Custom ({ip_for_name})"
 
         if custom_name in self.dns_servers["Custom"]:
-            messagebox.showwarning(self.tr("DNS Exists"),
-                                    self.tr("A DNS with the name '{name}' already exists in Custom DNS.").format(name=custom_name),
-                                      parent=self.add_dns_window)
+            self.msg_warn(self.tr("DNS Exists"),
+                          self.tr("A DNS with the name '{name}' already exists in Custom DNS.").format(name=custom_name), win)
             return
 
         self.dns_servers["Custom"][custom_name] = [primary_dns, secondary_dns, primary_ipv6, secondary_ipv6]
         self.save_custom_dns()
         self.display_dns_for_category("Custom")
         self.log(f"Custom DNS '{custom_name}' added with values: {primary_dns}, {secondary_dns}, {primary_ipv6}, {secondary_ipv6}")
-        
-        self.add_dns_window.destroy()
-        messagebox.showinfo(self.tr("Success"),
-                             self.tr("DNS '{name}' has been added to the list.").format(name=custom_name))
+
+        if win is not None:
+            try:
+                win.close()
+            except RuntimeError:
+                pass
+        self.msg_success(self.tr("Success"), self.tr("DNS '{name}' has been added to the list.").format(name=custom_name))
 
     def delete_custom_dns(self, dns_name):
         """Deletes a custom DNS entry."""
-        if messagebox.askyesno(self.tr("Confirm Deletion"),
-                                self.tr("Are you sure you want to delete '{name}'?").format(name=dns_name)):
+        if self.ask_yes_no(self.tr("Confirm Deletion"),
+                           self.tr("Are you sure you want to delete '{name}'?").format(name=dns_name)):
             if dns_name in self.dns_servers["Custom"]:
                 del self.dns_servers["Custom"][dns_name]
                 self.save_custom_dns()
                 self.display_dns_for_category("Custom")
                 self.log(f"Custom DNS '{dns_name}' has been deleted.")
 
+    # ------------------------------------------------------------ DNS file I/O
     def _inject_missing_ipv6(self, dns_dict, category_name):
         """Injects missing IPv6 addresses from DEFAULT_DNS_SERVERS into a loaded DNS dict."""
         injected_count = 0
@@ -1758,7 +2687,7 @@ class IranDNSSwitcher:
         self.log("Loading main DNS list...")
         try:
             if os.path.exists(self.dns_list_file):
-                with open(self.dns_list_file, 'r') as f:
+                with open(self.dns_list_file, "r") as f:
                     loaded_dns = json.load(f)
                     if "Iranian" in loaded_dns and "Foreign" in loaded_dns:
                         self.dns_servers["Iranian"] = loaded_dns["Iranian"]
@@ -1767,11 +2696,9 @@ class IranDNSSwitcher:
                         self._inject_missing_ipv6(self.dns_servers["Foreign"], "Foreign")
                         self.log(f"Successfully loaded main DNS list from {self.dns_list_file}")
                         return
-            
             self.log("Main DNS list file not found or invalid. Using default list.")
             self.dns_servers["Iranian"] = self.DEFAULT_DNS_SERVERS["Iranian"]
             self.dns_servers["Foreign"] = self.DEFAULT_DNS_SERVERS["Foreign"]
-
         except (json.JSONDecodeError, IOError) as e:
             self.log(f"Could not load main DNS file, using defaults: {e}")
             self.dns_servers["Iranian"] = self.DEFAULT_DNS_SERVERS["Iranian"]
@@ -1783,7 +2710,7 @@ class IranDNSSwitcher:
         self.dns_servers["Custom"] = {}
         try:
             if os.path.exists(self.save_file):
-                with open(self.save_file, 'r') as f:
+                with open(self.save_file, "r") as f:
                     custom_dns = json.load(f)
                     self.dns_servers["Custom"] = custom_dns
                     self.log(f"Successfully loaded {len(custom_dns)} custom DNS entries.")
@@ -1796,11 +2723,9 @@ class IranDNSSwitcher:
         """Saves the current Iranian and Foreign DNS lists to a local file."""
         self.log("Saving main DNS list to file...")
         try:
-            data_to_save = {
-                "Iranian": self.dns_servers.get("Iranian", {}),
-                "Foreign": self.dns_servers.get("Foreign", {})
-            }
-            with open(self.dns_list_file, 'w') as f:
+            data_to_save = {"Iranian": self.dns_servers.get("Iranian", {}),
+                            "Foreign": self.dns_servers.get("Foreign", {})}
+            with open(self.dns_list_file, "w") as f:
                 json.dump(data_to_save, f, indent=4)
             self.log("Successfully saved main DNS list.")
         except IOError as e:
@@ -1810,238 +2735,193 @@ class IranDNSSwitcher:
         """Saves custom DNS entries to the save file."""
         self.log("Saving custom DNS entries to file...")
         try:
-            with open(self.save_file, 'w') as f:
+            with open(self.save_file, "w") as f:
                 json.dump(self.dns_servers["Custom"], f, indent=4)
             self.log(f"Successfully saved {len(self.dns_servers['Custom'])} custom DNS entries.")
         except IOError as e:
             self.log(f"Could not save custom DNS file: {e}")
 
+    # ------------------------------------------------------------- apply DNS
     def change_dns(self, category, dns_name):
         if category == "auto":
             dns_servers_list = ["auto"]
         else:
             dns_servers_list = self.dns_servers[category][dns_name]
-        
         self._apply_dns_settings(dns_name, dns_servers_list)
 
     def _apply_dns_settings(self, dns_name, dns_servers_list):
         """Core logic to apply DNS settings for both predefined and custom DNS."""
         if not self.is_admin():
-            response = messagebox.askyesno(
+            response = self.ask_yes_no(
                 self.tr("Administrator Access Required"),
-                self.tr("This application needs administrator privileges to change DNS settings.\n\nWould you like to restart as administrator?")
-            )
-
-            if response:
-                self.run_as_admin()
-                if hasattr(self.root, 'destroy'): self.root.destroy()
-                else: sys.exit()
+                self.tr("This application needs administrator privileges to change DNS settings.\n\nWould you like to restart as administrator?"))
+            if response and self.run_as_admin():
+                self._quit_app()
             return
-        
+
+        if self._busy:
+            self.log("A DNS change is already in progress; ignoring the new request.")
+            return
+        self._busy = True
+        threading.Thread(target=self._apply_dns_worker, args=(dns_name, dns_servers_list), daemon=True).start()
+
+    def _apply_dns_worker(self, dns_name, dns_servers_list):
         try:
             interface_name = self.get_network_interface()
             if not interface_name:
-                self.status_label.configure(text=self.tr("✗ Error: No active network interface found"),
-                                             text_color=self.colors['error'])
+                self.ui(self.set_status, self.tr("✗ Error: No active network interface found"), "error")
                 return
-
             self.log(f"Attempting to change DNS to '{dns_name}' for interface '{interface_name}'")
-            self.status_label.configure(
-                text=self.tr("Changing to {name} for '{interface}'...").format(name=dns_name, interface=interface_name),
-                text_color=self.colors['warning']
-            )
-
-            self.root.update_idletasks()
-            
-            # Start thread to avoid freezing UI
-            threading.Thread(target=self._apply_dns_settings_threaded_logic, args=(dns_name, dns_servers_list, interface_name), daemon=True).start()
-
+            self.ui(self.set_status,
+                    self.tr("Changing to {name} for '{interface}'...").format(name=dns_name, interface=interface_name), "warning")
+            self._apply_dns_settings_threaded_logic(dns_name, dns_servers_list, interface_name)
         except Exception as e:
             self.log(f"An unexpected error occurred during DNS change preparation: {e}")
-            messagebox.showerror(self.tr("Error"), self.tr("An unexpected error occurred:\n{e}").format(e=str(e)))
-            self.status_label.configure(text=self.tr("✗ Unexpected error during DNS change"),
-                                         text_color=self.colors['error'])
+            self.ui(self.msg_error, self.tr("Error"), self.tr("An unexpected error occurred:\n{e}").format(e=str(e)))
+            self.ui(self.set_status, self.tr("✗ Unexpected error during DNS change"), "error")
+        finally:
+            self._busy = False
+
+    def _netsh(self, cmd, log_it=True):
+        if log_it:
+            self.log(f"Executing command: {cmd}")
+        return run_cmd(cmd)
 
     def _apply_dns_settings_threaded_logic(self, dns_name, dns_servers_list, interface_name):
         try:
-            cli_encoding = 'oem'
-            
             primary_ipv4 = dns_servers_list[0] if len(dns_servers_list) > 0 else ""
             secondary_ipv4 = dns_servers_list[1] if len(dns_servers_list) > 1 else ""
             primary_ipv6 = dns_servers_list[2] if len(dns_servers_list) > 2 else ""
             secondary_ipv6 = dns_servers_list[3] if len(dns_servers_list) > 3 else ""
-            
-            is_ipv6_enabled = self.ipv6_var.get()
+            is_ipv6_enabled = self.ipv6_enabled
+            doh_enabled = self.doh_enabled
 
             if primary_ipv4 == "auto":
                 # Clear IPv4 static and set DHCP
-                cmd_clear_static = f'netsh interface ipv4 delete dnsserver "{interface_name}" all'
-                cmd_set_dhcp = f'netsh interface ipv4 set dns name="{interface_name}" source=dhcp'
-                
-                self.log(f"Executing command: {cmd_clear_static}")
-                subprocess.run(cmd_clear_static, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                
-                self.log(f"Executing command: {cmd_set_dhcp}")
-                subprocess.run(cmd_set_dhcp, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                                        
+                self._netsh(f'netsh interface ipv4 delete dnsserver "{interface_name}" all')
+                self._netsh(f'netsh interface ipv4 set dns name="{interface_name}" source=dhcp')
                 # Clear IPv6 static and set DHCP
-                cmd_clear_v6 = f'netsh interface ipv6 delete dnsserver "{interface_name}" all'
-                cmd_set_dhcp_v6 = f'netsh interface ipv6 set dns name="{interface_name}" source=dhcp'
-                
-                self.log(f"Executing command: {cmd_clear_v6}")
-                subprocess.run(cmd_clear_v6, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                
-                self.log(f"Executing command: {cmd_set_dhcp_v6}")
-                subprocess.run(cmd_set_dhcp_v6, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
+                self._netsh(f'netsh interface ipv6 delete dnsserver "{interface_name}" all')
+                self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" source=dhcp')
 
-                self.root.after(0, lambda: self.status_label.configure(
-                    text=self.tr("✓ DNS for '{interface}' set to Default (DHCP)").format(interface=interface_name), 
-                    text_color=self.colors['success']
-                ))
+                self.ui(self.set_status,
+                        self.tr("✓ DNS for '{interface}' set to Default (DHCP)").format(interface=interface_name), "success")
                 self.log(f"DNS for '{interface_name}' successfully set to Default (DHCP).")
-                self.root.after(0, lambda: messagebox.showinfo(
-                    self.tr("Success"), 
-                    self.tr("DNS successfully set to Default (DHCP) for interface '{interface}'").format(interface=interface_name)
-                ))
-
+                self.ui(self.msg_success, self.tr("Success"),
+                        self.tr("DNS successfully set to Default (DHCP) for interface '{interface}'").format(interface=interface_name))
             else:
                 # 1. First, clear and apply IPv4
-                cmd_clear_static = f'netsh interface ipv4 delete dnsserver "{interface_name}" all'
-                subprocess.run(cmd_clear_static, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                                          
+                self._netsh(f'netsh interface ipv4 delete dnsserver "{interface_name}" all', log_it=False)
                 if primary_ipv4:
-                    cmd_set_primary = f'netsh interface ipv4 set dns name="{interface_name}" static {primary_ipv4}'
-                    self.log(f"Executing command: {cmd_set_primary}")
-                    subprocess.run(cmd_set_primary, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                    
+                    self._netsh(f'netsh interface ipv4 set dns name="{interface_name}" static {primary_ipv4}')
                     if secondary_ipv4:
-                        cmd_add_secondary = f'netsh interface ipv4 add dns name="{interface_name}" addr={secondary_ipv4} index=2'
-                        self.log(f"Executing command: {cmd_add_secondary}")
-                        subprocess.run(cmd_add_secondary, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
+                        self._netsh(f'netsh interface ipv4 add dns name="{interface_name}" addr={secondary_ipv4} index=2')
                 else:
-                    cmd_set_dhcp = f'netsh interface ipv4 set dns name="{interface_name}" source=dhcp'
-                    self.log(f"Executing command: {cmd_set_dhcp}")
-                    subprocess.run(cmd_set_dhcp, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                
+                    self._netsh(f'netsh interface ipv4 set dns name="{interface_name}" source=dhcp')
+
                 # 2. Handling IPv6 with Anti-Leak
                 if is_ipv6_enabled:
-                    # Clear any old v6 first
-                    cmd_clear_v6 = f'netsh interface ipv6 delete dnsserver "{interface_name}" all'
-                    subprocess.run(cmd_clear_v6, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                    
+                    self._netsh(f'netsh interface ipv6 delete dnsserver "{interface_name}" all', log_it=False)
                     if primary_ipv6:
-                        cmd_set_primary_v6 = f'netsh interface ipv6 set dns name="{interface_name}" static {primary_ipv6}'
-                        self.log(f"Executing command: {cmd_set_primary_v6}")
-                        subprocess.run(cmd_set_primary_v6, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
+                        self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" static {primary_ipv6}')
                         if secondary_ipv6:
-                            cmd_add_secondary_v6 = f'netsh interface ipv6 add dns name="{interface_name}" addr={secondary_ipv6} index=2'
-                            self.log(f"Executing command: {cmd_add_secondary_v6}")
-                            subprocess.run(cmd_add_secondary_v6, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
+                            self._netsh(f'netsh interface ipv6 add dns name="{interface_name}" addr={secondary_ipv6} index=2')
                     else:
-                        cmd_anti_leak_v6 = f'netsh interface ipv6 set dns name="{interface_name}" static ::1'
-                        self.log(f"Executing command (Anti-Leak): {cmd_anti_leak_v6}")
-                        subprocess.run(cmd_anti_leak_v6, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                else:
-                     pass 
-                     
+                        self.log("Anti-Leak: pointing IPv6 DNS to ::1")
+                        self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" static ::1')
+
                 # 3. DoH Handling
-                if self.doh_var.get():
+                if doh_enabled:
                     for ip in [primary_ipv4, secondary_ipv4, primary_ipv6, secondary_ipv6]:
                         if ip and ip != "auto" and ip != "::1":
-                            subprocess.run(f'netsh dns delete encryption server={ip}', shell=True, capture_output=True, errors='ignore')
+                            self._netsh(f"netsh dns delete encryption server={ip}", log_it=False)
                             template = self.KNOWN_DOH.get(ip)
                             if template:
                                 doh_cmd = f'netsh dns add encryption server={ip} dohtemplate="{template}" autoupgrade=yes udpfallback=no'
                             else:
-                                doh_cmd = f'netsh dns add encryption server={ip} autoupgrade=yes udpfallback=yes'
-                            subprocess.run(doh_cmd, shell=True, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
+                                doh_cmd = f"netsh dns add encryption server={ip} autoupgrade=yes udpfallback=yes"
+                            self._netsh(doh_cmd, log_it=False)
 
                 # 4. Flush the DNS cache
-                cmd_flush_dns = 'ipconfig /flushdns'
-                self.log(f"Executing command: {cmd_flush_dns}")
-                subprocess.run(cmd_flush_dns, shell=True, check=False, capture_output=True, text=True, encoding=cli_encoding, errors='ignore')
-                
-                self.root.after(0, lambda: self.status_label.configure(
-                    text=self.tr("✓ DNS for '{interface}' changed to {name}").format(interface=interface_name, name=dns_name), 
-                    text_color=self.colors['success']
-                ))
+                self._netsh("ipconfig /flushdns")
+
+                self.ui(self.set_status,
+                        self.tr("✓ DNS for '{interface}' changed to {name}").format(interface=interface_name, name=dns_name), "success")
                 self.log(f"DNS for '{interface_name}' successfully changed to {dns_name}.")
-                
-                success_message = self.tr("DNS successfully changed to {name} for interface '{interface}'\n\nIPv4: {ip}").format(name=dns_name, interface=interface_name, ip=primary_ipv4 or "Auto (DHCP)")
-                if secondary_ipv4: 
+
+                success_message = self.tr("DNS successfully changed to {name} for interface '{interface}'\n\nIPv4: {ip}").format(
+                    name=dns_name, interface=interface_name, ip=primary_ipv4 or "Auto (DHCP)")
+                if secondary_ipv4:
                     success_message += f", {secondary_ipv4}"
-                
-                if is_ipv6_enabled and primary_ipv6: 
+                if is_ipv6_enabled and primary_ipv6:
                     success_message += f"\nIPv6: {primary_ipv6}"
-                    if secondary_ipv6: 
+                    if secondary_ipv6:
                         success_message += f", {secondary_ipv6}"
                 elif is_ipv6_enabled and not primary_ipv6:
                     success_message += self.tr("\n(IPv6 Blocked to prevent DNS Leak)")
-                
-                if self.doh_var.get():
+                if doh_enabled:
                     success_message += self.tr("\n\n🔒 DoH Enforced (Encrypted Connection)")
-                    
-                self.root.after(0, lambda: messagebox.showinfo(self.tr("Success"), success_message))
-                
+                self.ui(self.msg_success, self.tr("Success"), success_message)
+
         except Exception as e:
             self.log(f"An unexpected error occurred during DNS change: {e}")
-            self.root.after(0, lambda err=e: messagebox.showerror(self.tr("Error"), self.tr("An unexpected error occurred during DNS change:\n{e}").format(e=str(err))))
-            self.root.after(0, lambda: self.status_label.configure(text=self.tr("✗ Unexpected error during DNS change"),
-                                         text_color=self.colors['error']))
-    
+            self.ui(self.msg_error, self.tr("Error"), self.tr("An unexpected error occurred during DNS change:\n{e}").format(e=str(e)))
+            self.ui(self.set_status, self.tr("✗ Unexpected error during DNS change"), "error")
+
+    # ------------------------------------------------------- show current DNS
     def show_current_dns(self):
+        self.set_status(self.tr("Current DNS Status") + "...", "warning")
+        threading.Thread(target=self._show_current_dns_worker, daemon=True).start()
+
+    def _show_current_dns_worker(self):
         try:
             interface_name = self.get_network_interface()
             if not interface_name:
+                self.ui(self.set_status, self.tr("✗ Error: No active network interface found"), "error")
                 return
 
-            cli_encoding = 'oem'
             ipv4_servers = []
             ipv6_servers = []
 
-            # CMD 1: Check standard DNS IPv4
             cmd_v4 = f'netsh interface ipv4 show dns name="{interface_name}"'
             self.log(f"Executing command: {cmd_v4}")
             try:
-                res_v4 = subprocess.run(cmd_v4, shell=True, capture_output=True, text=True, encoding=cli_encoding, errors='ignore', timeout=5)
-                for line in res_v4.stdout.split('\n'):
+                res_v4 = run_cmd(cmd_v4, timeout=5)
+                for line in res_v4.stdout.split("\n"):
                     parts = line.split()
                     if parts:
                         ip_candidate = parts[-1]
                         if self.is_valid_ip(ip_candidate) and ip_candidate not in ipv4_servers:
                             ipv4_servers.append(ip_candidate)
             except subprocess.TimeoutExpired:
-                self.log(f"Command to show IPv4 DNS timed out.")
+                self.log("Command to show IPv4 DNS timed out.")
 
-            # CMD 2: Check standard DNS IPv6
             cmd_v6 = f'netsh interface ipv6 show dns name="{interface_name}"'
             self.log(f"Executing command: {cmd_v6}")
             try:
-                res_v6 = subprocess.run(cmd_v6, shell=True, capture_output=True, text=True, encoding=cli_encoding, errors='ignore', timeout=5)
-                for line in res_v6.stdout.split('\n'):
+                res_v6 = run_cmd(cmd_v6, timeout=5)
+                for line in res_v6.stdout.split("\n"):
                     parts = line.split()
                     if parts:
                         ip_candidate = parts[-1]
                         if self.is_valid_ipv6(ip_candidate) and ip_candidate not in ipv6_servers:
                             ipv6_servers.append(ip_candidate)
             except subprocess.TimeoutExpired:
-                self.log(f"Command to show IPv6 DNS timed out.")
+                self.log("Command to show IPv6 DNS timed out.")
 
-            # CMD 3: Check DoH Status
             doh_ips = []
-            if self.doh_var.get() and (ipv4_servers or ipv6_servers):
-                cmd_doh = 'netsh dns show encryption'
+            if self.doh_enabled and (ipv4_servers or ipv6_servers):
+                cmd_doh = "netsh dns show encryption"
                 self.log(f"Executing command to check DoH: {cmd_doh}")
                 try:
-                    res_doh = subprocess.run(cmd_doh, shell=True, capture_output=True, text=True, encoding=cli_encoding, errors='ignore', timeout=5)
+                    res_doh = run_cmd(cmd_doh, timeout=5)
                     for ip in ipv4_servers + ipv6_servers:
-                        if re.search(r'\b' + re.escape(ip) + r'\b', res_doh.stdout):
+                        if re.search(r"\b" + re.escape(ip) + r"\b", res_doh.stdout):
                             doh_ips.append(ip)
                 except Exception as e:
                     self.log(f"Failed to check DoH status: {e}")
 
             dns_info = self.tr("Current DNS Servers for '{interface}':\n\n").format(interface=interface_name)
-
             if ipv4_servers:
                 dns_info += self.tr("IPv4 Servers:\n")
                 for i, ip in enumerate(ipv4_servers):
@@ -2049,7 +2929,6 @@ class IranDNSSwitcher:
                     doh_mark = " 🔒 (DoH)" if ip in doh_ips else ""
                     dns_info += self.tr("  • {label}: {ip}{doh}\n").format(label=label, ip=ip, doh=doh_mark)
                 dns_info += "\n"
-
             if ipv6_servers:
                 dns_info += self.tr("IPv6 Servers:\n")
                 for i, ip in enumerate(ipv6_servers):
@@ -2057,85 +2936,82 @@ class IranDNSSwitcher:
                     doh_mark = " 🔒 (DoH)" if ip in doh_ips else ""
                     dns_info += self.tr("  • {label}: {ip}{doh}\n").format(label=label, ip=ip, doh=doh_mark)
                 dns_info += "\n"
-
             if not ipv4_servers and not ipv6_servers:
                 dns_info += self.tr("DNS servers configured automatically through DHCP or no static DNS specified.\n\n")
-
             if doh_ips:
-                 dns_info += "-" * 30 + "\n"
-                 dns_info += self.tr("🔒 DoH Status: Active (Encrypted HTTPS connection)\n")
+                dns_info += "-" * 30 + "\n"
+                dns_info += self.tr("🔒 DoH Status: Active (Encrypted HTTPS connection)\n")
 
             self.log("Showing current DNS info.")
-            messagebox.showinfo(self.tr("Current DNS Status"), dns_info)
-
+            self.ui(self.set_status, self.tr("Ready to change DNS"), "success")
+            self.ui(self.msg_info, self.tr("Current DNS Status"), dns_info.rstrip())
         except Exception as e:
             self.log(f"Failed to get DNS information: {e}")
-            messagebox.showerror(self.tr("Error"), self.tr("Failed to get DNS information:\n{e}").format(e=str(e)))
+            self.ui(self.msg_error, self.tr("Error"), self.tr("Failed to get DNS information:\n{e}").format(e=str(e)))
+            self.ui(self.set_status, self.tr("Ready to change DNS"), "success")
 
-
-    # ==========================================
-    # --- SETTINGS, STARTUP, AND TRAY ---
-    # ==========================================
-
-    def on_closing(self):
+    # ============================================================================
+    #  SETTINGS, STARTUP, AND TRAY
+    # ============================================================================
+    def closeEvent(self, event):
         """Handles the window close event based on settings."""
-        if self.tray_var.get():
+        if self._force_quit:
+            event.accept()
+            return
+        if self.tray_enabled:
+            event.ignore()
             self.hide_window_to_tray()
         else:
-            if messagebox.askyesno(self.tr("Confirm Exit"), self.tr("Are you sure you want to exit?")):
-                if self.tray_icon:
-                    self.tray_icon.stop()
-                    self.tray_icon = None
-                self.root.destroy()
+            if self.ask_yes_no(self.tr("Confirm Exit"), self.tr("Are you sure you want to exit?")):
                 self.log("Application closing normally.")
+                event.accept()
+                self._quit_app()
             else:
                 self.log("Exit cancelled by user.")
+                event.ignore()
+
+    def _quit_app(self):
+        self._force_quit = True
+        if self.tray is not None:
+            self.tray.hide()
+        QApplication.instance().quit()
 
     def load_settings(self):
         """Loads settings from the settings file."""
         self.log("Loading application settings...")
         try:
             if os.path.exists(self.settings_file):
-                with open(self.settings_file, 'r') as f:
+                with open(self.settings_file, "r") as f:
                     settings = json.load(f)
-                    self.startup_var.set(settings.get("run_on_startup", False))
-                    self.tray_var.set(settings.get("minimize_to_tray", False))
-                    self.ipv6_var.set(settings.get("enable_ipv6", False))
-                    self.doh_var.set(settings.get("enable_doh", False))
-                    
-                    saved_theme = settings.get("theme", "Dark")
-                    self.theme_var.set(saved_theme)
-                    ctk.set_appearance_mode(saved_theme)
-                    
-                    saved_lang = settings.get("language", "English")
-                    self.language_var.set(saved_lang)
-                    
-                    self.log("Settings loaded successfully.")
+                self.startup_enabled = bool(settings.get("run_on_startup", False))
+                self.tray_enabled = bool(settings.get("minimize_to_tray", False))
+                self.ipv6_enabled = bool(settings.get("enable_ipv6", False))
+                self.doh_enabled = bool(settings.get("enable_doh", False))
+                theme = settings.get("theme", "Dark")
+                self.theme = theme if theme in PALETTES else "Dark"
+                lang = settings.get("language", "English")
+                self.language = lang if lang in ("English", "Persian") else "English"
+                self.log("Settings loaded successfully.")
             else:
                 self.log("Settings file not found, using default settings (False).")
-                self.theme_var.set("Dark")
-                self.language_var.set("English")
-                ctk.set_appearance_mode("Dark")
-                
-        except (json.JSONDecodeError, IOError) as e:
+        except (json.JSONDecodeError, IOError, AttributeError) as e:
             self.log(f"Could not load settings file, using defaults: {e}")
-            self.theme_var.set("Dark")
-            self.language_var.set("English")
-            ctk.set_appearance_mode("Dark")
+            self.theme = "Dark"
+            self.language = "English"
 
     def save_settings(self):
         """Saves current settings to the file."""
         self.log("Saving application settings...")
         try:
             settings = {
-                "run_on_startup": self.startup_var.get(),
-                "minimize_to_tray": self.tray_var.get(),
-                "enable_ipv6": self.ipv6_var.get(),
-                "enable_doh": self.doh_var.get(),
-                "theme": self.theme_var.get(),
-                "language": self.language_var.get()
+                "run_on_startup": self.startup_enabled,
+                "minimize_to_tray": self.tray_enabled,
+                "enable_ipv6": self.ipv6_enabled,
+                "enable_doh": self.doh_enabled,
+                "theme": self.theme,
+                "language": self.language,
             }
-            with open(self.settings_file, 'w') as f:
+            with open(self.settings_file, "w") as f:
                 json.dump(settings, f, indent=4)
             self.log("Settings saved successfully.")
         except IOError as e:
@@ -2144,68 +3020,76 @@ class IranDNSSwitcher:
     def apply_initial_settings(self):
         """Syncs settings on application start."""
         self.log("Applying initial settings...")
-        self.load_settings()
-        
         is_in_registry = self._is_in_startup()
-        self.startup_var.set(is_in_registry)
-        self.save_settings() 
-
+        self.startup_enabled = is_in_registry
+        self.sw_startup.set_checked_silent(is_in_registry)
+        self.save_settings()
         self.log(f"Startup (from registry): {'Enabled' if is_in_registry else 'Disabled'}")
-        self.log(f"Minimize to Tray (from file): {'Enabled' if self.tray_var.get() else 'Disabled'}")
-        
-        # Initial Language update if needed
+        self.log(f"Minimize to Tray (from file): {'Enabled' if self.tray_enabled else 'Disabled'}")
         self.update_ui_texts()
 
+    # ---- switch handlers
+    def _on_startup_toggled(self, checked):
+        self.startup_enabled = checked
+        self.toggle_startup()
+
+    def _on_tray_toggled(self, checked):
+        self.tray_enabled = checked
+        self.save_settings()
+
+    def _on_ipv6_toggled(self, checked):
+        self.ipv6_enabled = checked
+        self.save_settings()
+
+    def _on_doh_toggled(self, checked):
+        self.doh_enabled = checked
+        self.save_settings()
+
+    # ---- startup (registry)
     def _get_app_path(self):
         """Gets the correct path for the executable, works for frozen (.exe) and scripts (.py)."""
-        if getattr(sys, 'frozen', False):
-            # If the application is run as a bundle by PyInstaller
+        if getattr(sys, "frozen", False):
             return f'"{sys.executable}"'
-        else:
-            # If the application is run as a python script
-            return f'"{sys.executable}" "{os.path.abspath(sys.argv[0])}"'
+        return f'"{sys.executable}" "{os.path.abspath(sys.argv[0])}"'
 
     def add_to_startup(self):
         """Adds the application to Windows startup via registry. No admin required for HKCU."""
         app_name = "IranDNSSwitcher"
         app_path = self._get_app_path()
         try:
-            key = winreg.HKEY_CURRENT_USER
             key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-            with winreg.OpenKey(key, key_path, 0, winreg.KEY_SET_VALUE) as registry_key:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as registry_key:
                 winreg.SetValueEx(registry_key, app_name, 0, winreg.REG_SZ, app_path)
             self.log(f"Application added to startup: {app_path}")
             return True
         except Exception as e:
             self.log(f"Error adding to startup: {e}")
-            messagebox.showerror(self.tr("Registry Error"), self.tr("Failed to add to startup:\n{e}").format(e=e))
+            self.msg_error(self.tr("Registry Error"), self.tr("Failed to add to startup:\n{e}").format(e=e))
             return False
 
     def remove_from_startup(self):
         """Removes the application from Windows startup. No admin required for HKCU."""
         app_name = "IranDNSSwitcher"
         try:
-            key = winreg.HKEY_CURRENT_USER
             key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-            with winreg.OpenKey(key, key_path, 0, winreg.KEY_SET_VALUE) as registry_key:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_SET_VALUE) as registry_key:
                 winreg.DeleteValue(registry_key, app_name)
             self.log("Application removed from startup.")
             return True
         except FileNotFoundError:
             self.log("Startup entry not found, nothing to remove.")
-            return True 
+            return True
         except Exception as e:
             self.log(f"Error removing from startup: {e}")
-            messagebox.showerror(self.tr("Registry Error"), self.tr("Failed to remove from startup:\n{e}").format(e=e))
+            self.msg_error(self.tr("Registry Error"), self.tr("Failed to remove from startup:\n{e}").format(e=e))
             return False
 
     def _is_in_startup(self):
         """Checks if the application is already in Windows startup."""
         app_name = "IranDNSSwitcher"
         try:
-            key = winreg.HKEY_CURRENT_USER
             key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-            with winreg.OpenKey(key, key_path, 0, winreg.KEY_READ) as registry_key:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_READ) as registry_key:
                 winreg.QueryValueEx(registry_key, app_name)
             return True
         except FileNotFoundError:
@@ -2216,312 +3100,162 @@ class IranDNSSwitcher:
 
     def toggle_startup(self):
         """Toggles the application's presence in Windows startup."""
-        is_enabled = self.startup_var.get()
-        success = False
-
+        is_enabled = self.startup_enabled
         if is_enabled:
             self.log("User wants to enable startup.")
             success = self.add_to_startup()
         else:
             self.log("User wants to disable startup.")
             success = self.remove_from_startup()
-        
         if success:
             self.save_settings()
         else:
-            self.log("Startup toggle failed, reverting checkbox state.")
-            self.startup_var.set(not is_enabled)
+            self.log("Startup toggle failed, reverting switch state.")
+            self.startup_enabled = not is_enabled
+            self.sw_startup.set_checked_silent(self.startup_enabled)
+
+    # ---- system tray
+    def _init_tray(self):
+        self.tray = QSystemTrayIcon(self.app_icon, self)
+        self.tray.setToolTip(APP_TITLE)
+        self.tray_menu = styled_menu()
+        self.tray_show_action = self.tray_menu.addAction(self.tr("Show App"))
+        self.tray_exit_action = self.tray_menu.addAction(self.tr("Exit"))
+        self.tray_show_action.triggered.connect(self.show_window_from_tray)
+        self.tray_exit_action.triggered.connect(self.exit_app_from_tray)
+        self.tray.setContextMenu(self.tray_menu)
+        self.tray.activated.connect(
+            lambda reason: self.show_window_from_tray()
+            if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)
 
     def hide_window_to_tray(self):
         """Hides the main window and shows the system tray icon."""
-        self.root.withdraw()
-        self.log("Window hidden to system tray.")
-        
-        if self.tray_icon is not None:
-            return 
-        
-        threading.Thread(target=self._create_tray_icon, daemon=True).start()
-
-    def _create_tray_icon(self):
-        """Creates and runs the pystray icon."""
-        image = None
-        if self.icon_path:
-            try:
-                image = Image.open(self.icon_path)
-            except Exception as e:
-                self.log(f"Failed to load icon for tray from path '{self.icon_path}': {e}")
-        
-        if not image:
-            self.log("Creating fallback image for tray icon.")
-            width, height = 64, 64
-            color1 = (211, 47, 47) 
-            image = Image.new('RGB', (width, height), color1)
-
-        menu = (pystray.MenuItem('Show App', self.show_window_from_tray, default=True),
-                pystray.MenuItem('Exit', self.exit_app_from_tray))
-        
-        self.tray_icon = pystray.Icon("Iran DNS Switcher", image, "Iran DNS Switcher", menu)
-        self.log("System tray icon started.")
-        self.tray_icon.run()
-
-    def show_window_from_tray(self, icon=None, item=None):
-        """Shows the main window and stops the tray icon."""
-        self.log("Showing window from tray.")
-        if self.tray_icon:
-            self.tray_icon.stop()
-            self.tray_icon = None  
-        self.root.after(0, self.root.deiconify)
-
-    def exit_app_from_tray(self, icon=None, item=None):
-        """Exits the application from the tray menu safely."""
-        self.log("Exit command received from tray icon.")
-        if self.tray_icon:
-            self.tray_icon.stop()
-            self.tray_icon = None  
-        self.root.after(0, self.root.destroy)
-
-    # ==========================================
-    # --- NEW FEATURE: URL SCANNER (SANCTION BYPASS) ---
-    # ==========================================
-    
-    def show_url_scanner_window(self):
-        if hasattr(self, 'url_scanner_window') and self.url_scanner_window.winfo_exists():
-            self.url_scanner_window.focus()
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            self.log("System tray not available; minimizing instead.")
+            self.showMinimized()
             return
+        self.tray_show_action.setText(self.tr("Show App"))
+        self.tray_exit_action.setText(self.tr("Exit"))
+        self.hide()
+        self.tray.show()
+        self.log("Window hidden to system tray.")
 
-        self.url_scanner_window = ctk.CTkToplevel(self.root)
-        self.url_scanner_window.title(self.tr("Sanction Bypass Scanner"))
-        
-        # Center the new window relative to the main window
-        window_width = 500
-        window_height = 600
-        self.root.update_idletasks()
-        x = self.root.winfo_x() + (self.root.winfo_width() // 2) - (window_width // 2)
-        y = self.root.winfo_y() + (self.root.winfo_height() // 2) - (window_height // 2)
-        self.url_scanner_window.geometry(f"{window_width}x{window_height}+{x}+{y}")
-        
-        self.url_scanner_window.attributes("-topmost", True)
-        self.url_scanner_window.transient(self.root)
+    def show_window_from_tray(self):
+        """Shows the main window and hides the tray icon."""
+        self.log("Showing window from tray.")
+        self.tray.hide()
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
 
-        if self.icon_path and os.path.exists(self.icon_path):
+    def exit_app_from_tray(self):
+        """Exits the application from the tray menu."""
+        self.log("Exit command received from tray icon.")
+        self._quit_app()
+
+    # ============================================================================
+    #  URL SCANNER (SANCTION BYPASS)
+    # ============================================================================
+    def show_url_scanner_window(self):
+        win = getattr(self, "url_scanner_window", None)
+        if win is not None:
             try:
-                self.url_scanner_window.after(200, lambda: self.url_scanner_window.iconbitmap(self.icon_path))
-            except Exception:
+                if win.isVisible():
+                    win.raise_()
+                    win.activateWindow()
+                    return
+            except RuntimeError:
                 pass
 
-        dialog_frame = ctk.CTkFrame(
-            self.url_scanner_window,
-            fg_color=self.colors['frame_bg']
-        )
-        dialog_frame.pack(expand=True, fill="both", padx=15, pady=15)
-
-        title_label = ctk.CTkLabel(
-            dialog_frame,
-            text=self.tr("Find Working DNS for Restricted Websites"),
-            font=self.font_section_title,
-            text_color=self.colors['text_primary']
-        )
-        title_label.pack(pady=(10, 15))
-
-        self.scan_iranian_var = ctk.BooleanVar(value=True)
-        self.scan_foreign_var = ctk.BooleanVar(value=False)
-        self.scan_custom_var = ctk.BooleanVar(value=False)
+        dlg = ScannerDialog(self)
+        self.url_scanner_window = dlg
+        self.working_dns_combo = dlg.combo
+        self.connect_working_btn = dlg.connect_btn
         self.stop_scan_flag = False
-
-        cb_frame = ctk.CTkFrame(
-            dialog_frame,
-            fg_color="transparent"
-        )
-        cb_frame.pack(fill="x", padx=5, pady=(0, 10))
-
-        ctk.CTkCheckBox(
-            cb_frame,
-            text=self.tr("Iranian DNS"),
-            variable=self.scan_iranian_var,
-            font=self.font_info_text
-        ).pack(side="left", padx=(0, 10))
-        
-        ctk.CTkCheckBox(
-            cb_frame,
-            text=self.tr("Foreign DNS"),
-            variable=self.scan_foreign_var,
-            font=self.font_info_text
-        ).pack(side="left", padx=(0, 10))
-        
-        ctk.CTkCheckBox(
-            cb_frame,
-            text=self.tr("Custom DNS"),
-            variable=self.scan_custom_var,
-            font=self.font_info_text
-        ).pack(side="left")
-
-        input_frame = ctk.CTkFrame(
-            dialog_frame,
-            fg_color="transparent"
-        )
-        input_frame.pack(fill="x", padx=5, pady=5)
-
-        url_entry = ctk.CTkEntry(
-            input_frame,
-            placeholder_text=self.tr("Website URL (e.g., spotify.com)"),
-            font=self.font_info_text,
-            height=35
-        )
-        url_entry.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        self._add_context_menu(url_entry)
-
-        stop_btn = ctk.CTkButton(
-            input_frame,
-            text=self.tr("Stop"),
-            font=self.font_button_main,
-            fg_color=self.colors['secondary_accent_gray'],
-            hover_color=self.colors['secondary_accent_gray_hover'],
-            width=70,
-            height=35,
-            state="disabled"
-        )
-        stop_btn.pack(side="right")
-        
-        scan_btn = ctk.CTkButton(
-            input_frame,
-            text=self.tr("Scan"),
-            font=self.font_button_main,
-            fg_color=self.colors['primary_accent_main_red'],
-            hover_color=self.colors['primary_accent_hover_red'],
-            width=70,
-            height=35
-        )
-        scan_btn.pack(side="right", padx=(5, 5))
-
-        result_textbox = ctk.CTkTextbox(
-            dialog_frame,
-            wrap="word",
-            font=self.font_info_text
-        )
-        result_textbox.pack(expand=True, fill="both", padx=5, pady=(10, 10))
-
-        action_frame = ctk.CTkFrame(
-            dialog_frame,
-            fg_color="transparent"
-        )
-        action_frame.pack(fill="x", padx=5, pady=(0, 5))
-        
-        self.working_dns_combo = ctk.CTkOptionMenu(
-            action_frame, 
-            values=[self.tr("Waiting for scan...")], 
-            state="disabled", 
-            font=self.font_info_text,
-            fg_color=self.colors['secondary_accent_gray'],
-            button_color=self.colors['secondary_accent_gray'],
-            button_hover_color=self.colors['secondary_accent_gray_hover'],
-            dynamic_resizing=False
-        )
-        self.working_dns_combo.pack(side="left", fill="x", expand=True, padx=(0, 10))
-        
-        self.connect_working_btn = ctk.CTkButton(
-            action_frame, 
-            text=self.tr("Connect to Selected"), 
-            font=self.font_button_main, 
-            fg_color=self.colors['success'], 
-            hover_color=self.lighten_hex_color(self.colors['success'], 0.15), 
-            state="disabled", 
-            command=self.connect_from_scanner,
-            width=140
-        )
-        self.connect_working_btn.pack(side="right")
-
-        scan_btn.configure(command=lambda: self.start_url_scan(url_entry.get(), result_textbox, scan_btn, stop_btn))
-        stop_btn.configure(command=self.stop_url_scan)
+        dlg.scan_btn.clicked.connect(lambda: self.start_url_scan(dlg.url_entry.text(), dlg))
+        dlg.url_entry.returnPressed.connect(dlg.scan_btn.click)
+        dlg.stop_btn.clicked.connect(self.stop_url_scan)
+        dlg.connect_btn.clicked.connect(self.connect_from_scanner)
+        dlg.finished.connect(lambda: setattr(self, "stop_scan_flag", True))
+        dlg.show()
+        dlg.url_entry.setFocus()
 
     def connect_from_scanner(self):
-        dns_name = self.working_dns_combo.get()
+        dns_name = self.working_dns_combo.currentText()
         if not dns_name or dns_name in [self.tr("No working DNS found"), self.tr("Waiting for scan..."), self.tr("Scanning...")]:
             return
-            
         dns_servers_list = None
         for category, dns_list in self.dns_servers.items():
             if dns_name in dns_list:
                 dns_servers_list = dns_list[dns_name]
                 break
-                
         if dns_servers_list:
-            if hasattr(self, 'url_scanner_window') and self.url_scanner_window.winfo_exists():
-                self.url_scanner_window.destroy()
+            win = getattr(self, "url_scanner_window", None)
+            if win is not None:
+                try:
+                    win.close()
+                except RuntimeError:
+                    pass
             self._apply_dns_settings(dns_name, dns_servers_list)
 
     def stop_url_scan(self):
         """Sets the flag to stop the scanning process immediately."""
         self.stop_scan_flag = True
 
-    def start_url_scan(self, url, text_box, scan_btn, stop_btn):
+    def start_url_scan(self, url, dlg):
         url = url.strip()
         if not url:
-            messagebox.showwarning(
-                self.tr("Input Error"),
-                self.tr("Please enter a valid URL."),
-                parent=self.url_scanner_window
-            )
+            dlg.url_entry.setProperty("invalid", True)
+            repolish(dlg.url_entry)
+            self.msg_warn(self.tr("Input Error"), self.tr("Please enter a valid URL."), dlg)
             return
+        dlg.url_entry.setProperty("invalid", False)
+        repolish(dlg.url_entry)
 
         servers_to_test = {}
-        if self.scan_iranian_var.get():
+        if dlg.chip_iranian.isChecked():
             servers_to_test.update(self.dns_servers.get("Iranian", {}))
-        if self.scan_foreign_var.get():
+        if dlg.chip_foreign.isChecked():
             servers_to_test.update(self.dns_servers.get("Foreign", {}))
-        if self.scan_custom_var.get():
+        if dlg.chip_custom.isChecked():
             servers_to_test.update(self.dns_servers.get("Custom", {}))
 
         if not servers_to_test:
-            messagebox.showwarning(
-                self.tr("Selection Error"),
-                self.tr("Please select at least one DNS category to scan."),
-                parent=self.url_scanner_window
-            )
+            self.msg_warn(self.tr("Selection Error"), self.tr("Please select at least one DNS category to scan."), dlg)
             return
 
         self.stop_scan_flag = False
+        dlg.begin_scan(len(servers_to_test))
+        threading.Thread(target=self._scan_url_threaded, args=(url, dlg, servers_to_test), daemon=True).start()
 
-        text_box.delete("1.0", "end")
-        scan_btn.configure(state="disabled", text=self.tr("Scanning..."))
-        stop_btn.configure(state="normal", fg_color=self.colors['primary_accent_main_red'])
-        
-        self.working_dns_combo.configure(values=[self.tr("Scanning...")], state="disabled")
-        self.working_dns_combo.set(self.tr("Scanning..."))
-        self.connect_working_btn.configure(state="disabled")
-        
-        scan_thread = threading.Thread(
-            target=self._scan_url_threaded,
-            args=(url, text_box, scan_btn, stop_btn, servers_to_test),
-            daemon=True
-        )
-        scan_thread.start()
-
-    def _scan_url_threaded(self, url, text_box, scan_btn, stop_btn, servers_to_test):
+    def _scan_url_threaded(self, url, dlg, servers_to_test):
         working_servers = []
+        text_box = TextShim(dlg)
         try:
-            if not url.startswith(('http://', 'https://')):
-                url = 'https://' + url
+            if not url.startswith(("http://", "https://")):
+                url = "https://" + url
             parsed_url = urllib.parse.urlparse(url)
             initial_domain = parsed_url.netloc
             if not initial_domain:
                 initial_domain = url
-            
-            initial_domain = initial_domain.split(':')[0]
 
-            self.root.after(0, lambda: text_box.insert("end", self.tr("Target Domain: {domain}\n").format(domain=initial_domain)))
-            self.root.after(0, lambda: text_box.insert("end", "-"*45 + "\n"))
+            initial_domain = initial_domain.split(":")[0]
 
-            for name, ips in servers_to_test.items():
+            self.ui(lambda: text_box.insert("end", self.tr("Target Domain: {domain}\n").format(domain=initial_domain)))
+            self.ui(lambda: text_box.insert("end", "-" * 45 + "\n"))
+
+            for _idx, (name, ips) in enumerate(servers_to_test.items()):
+                self.ui(dlg.set_progress, _idx, len(servers_to_test))
                 if getattr(self, 'stop_scan_flag', False):
-                    self.root.after(0, lambda: text_box.insert("end", self.tr("⚠️ Scan stopped by user.\n")))
+                    self.ui(lambda: text_box.insert("end", self.tr("⚠️ Scan stopped by user.\n")))
                     break
 
                 primary_ip = ips[0] if ips[0] else (ips[2] if len(ips) > 2 else "")
                 if not ips or not primary_ip:
                     continue
                 
-                self.root.after(0, lambda n=name: text_box.insert("end", self.tr("Testing {name} ... ").format(name=n)))
-                self.root.after(0, text_box.see, "end")
+                self.ui(lambda n=name: text_box.insert("end", self.tr("Testing {name} ... ").format(name=n)))
+                self.ui(text_box.see, "end")
 
                 try:
                     current_domain = initial_domain
@@ -2588,9 +3322,9 @@ class IranDNSSwitcher:
                                             
                                             if any(code in status_line for code in ["200", "201", "202"]):
                                                 if "Access Denied" in response or "403 Forbidden" in response:
-                                                     self.root.after(0, lambda: text_box.insert("end", self.tr("❌ Blocked (Access Denied by Firewall)\n")))
+                                                     self.ui(lambda: text_box.insert("end", self.tr("❌ Blocked (Access Denied by Firewall)\n")))
                                                 else:
-                                                     self.root.after(0, lambda sl=status_line: text_box.insert("end", self.tr("✅ Works ({status})\n").format(status=sl)))
+                                                     self.ui(lambda sl=status_line: text_box.insert("end", self.tr("✅ Works ({status})\n").format(status=sl)))
                                                      working_servers.append(name)
                                                 break 
                                                 
@@ -2602,113 +3336,254 @@ class IranDNSSwitcher:
                                                     new_domain = urllib.parse.urlparse(abs_url).netloc.split(':')[0]
                                                     
                                                     if new_domain == current_domain:
-                                                        self.root.after(0, lambda: text_box.insert("end", self.tr("✅ Works (Internal Redirect)\n")))
+                                                        self.ui(lambda: text_box.insert("end", self.tr("✅ Works (Internal Redirect)\n")))
                                                         working_servers.append(name)
                                                         break
                                                     else:
-                                                        self.root.after(0, lambda nd=new_domain: text_box.insert("end", self.tr("-> {domain} ... ").format(domain=nd)))
+                                                        self.ui(lambda nd=new_domain: text_box.insert("end", self.tr("-> {domain} ... ").format(domain=nd)))
                                                         current_domain = new_domain
                                                         redirect_count += 1
                                                 else:
-                                                    self.root.after(0, lambda: text_box.insert("end", self.tr("⚠️ Redirected without Location header.\n")))
+                                                    self.ui(lambda: text_box.insert("end", self.tr("⚠️ Redirected without Location header.\n")))
                                                     break
                                             
                                             elif "403" in status_line or "401" in status_line:
-                                                self.root.after(0, lambda sl=status_line: text_box.insert("end", self.tr("❌ Blocked ({status})\n").format(status=sl)))
+                                                self.ui(lambda sl=status_line: text_box.insert("end", self.tr("❌ Blocked ({status})\n").format(status=sl)))
                                                 break
                                             else:
-                                                self.root.after(0, lambda sl=status_line: text_box.insert("end", self.tr("⚠️ Reached, but: {status}\n").format(status=sl)))
+                                                self.ui(lambda sl=status_line: text_box.insert("end", self.tr("⚠️ Reached, but: {status}\n").format(status=sl)))
                                                 break
                                                 
                                 except socket.timeout:
-                                    self.root.after(0, lambda: text_box.insert("end", self.tr("❌ Failed (Timeout)\n")))
+                                    self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Timeout)\n")))
                                     break
                                 except Exception:
-                                    self.root.after(0, lambda: text_box.insert("end", self.tr("❌ Failed (Connection Error)\n")))
+                                    self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Connection Error)\n")))
                                     break
                             else:
-                                self.root.after(0, lambda: text_box.insert("end", self.tr("❌ Domain Resolution Failed\n")))
+                                self.ui(lambda: text_box.insert("end", self.tr("❌ Domain Resolution Failed\n")))
                                 break
                         else:
-                            self.root.after(0, lambda: text_box.insert("end", self.tr("❌ DNS Error\n")))
+                            self.ui(lambda: text_box.insert("end", self.tr("❌ DNS Error\n")))
                             break
                             
                     else:
                         if not getattr(self, 'stop_scan_flag', False):
-                            self.root.after(0, lambda: text_box.insert("end", self.tr("❌ Failed (Too many redirects)\n")))
+                            self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Too many redirects)\n")))
                         
                 except subprocess.TimeoutExpired:
-                    self.root.after(0, lambda: text_box.insert("end", self.tr("❌ Timeout (nslookup)\n")))
+                    self.ui(lambda: text_box.insert("end", self.tr("❌ Timeout (nslookup)\n")))
                 except Exception as e:
-                    self.root.after(0, lambda err=e: text_box.insert("end", self.tr("❌ Error: {e}\n").format(e=err)))
+                    self.ui(lambda err=e: text_box.insert("end", self.tr("❌ Error: {e}\n").format(e=err)))
                 
-                self.root.after(0, text_box.see, "end")
+                self.ui(text_box.see, "end")
 
+            self.ui(dlg.set_progress, len(servers_to_test), len(servers_to_test))
             if not getattr(self, 'stop_scan_flag', False):
-                self.root.after(0, lambda: text_box.insert("end", "-"*45 + "\n" + self.tr("Scan complete.\n")))
+                self.ui(lambda: text_box.insert("end", "-"*45 + "\n" + self.tr("Scan complete.\n")))
 
         except Exception as e:
-            self.root.after(0, lambda err=e: text_box.insert("end", f"\nError: {str(err)}\n"))
+            self.ui(lambda err=e: text_box.insert("end", f"\nError: {str(err)}\n"))
         finally:
-            self.root.after(0, lambda: scan_btn.configure(state="normal", text=self.tr("Scan")))
-            self.root.after(0, lambda: stop_btn.configure(
-                state="disabled",
-                fg_color=self.colors['secondary_accent_gray']
-            ))
-            self.root.after(0, text_box.see, "end")
-            
-            if working_servers:
-                self.root.after(0, lambda: self.working_dns_combo.configure(
-                    values=working_servers,
-                    state="normal"
-                ))
-                self.root.after(0, lambda: self.working_dns_combo.set(working_servers[0]))
-                self.root.after(0, lambda: self.connect_working_btn.configure(state="normal"))
-            else:
-                self.root.after(0, lambda: self.working_dns_combo.configure(
-                    values=[self.tr("No working DNS found")],
-                    state="disabled"
-                ))
-                self.root.after(0, lambda: self.working_dns_combo.set(self.tr("No working DNS found")))
-                self.root.after(0, lambda: self.connect_working_btn.configure(state="disabled"))
+            self.ui(dlg.end_scan, working_servers)
 
-    def run(self):
-        self.root.mainloop()
-        self.log("Application closing.")
 
-if __name__ == "__main__":
-    import tkinter as tk
-    
-    if os.name != 'nt':
-        messagebox.showerror(
-            "Compatibility Error",
-            "This application is designed for Windows only."
-        )
+# =============================================================================
+#  URL SCANNER DIALOG
+# =============================================================================
+class ScannerDialog(AppDialog):
+    """UI of the 'Sanction Bypass Scanner'. The scanning logic lives in IranDNSSwitcher."""
+    def __init__(self, app):
+        super().__init__(app, app.tr("Sanction Bypass Scanner"))
+        self.app = app
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.resize(660, 740)
+
+        v = QVBoxLayout(self)
+        v.setContentsMargins(26, 24, 26, 20)
+        v.setSpacing(14)
+
+        title = QLabel(app.tr("Sanction Bypass Scanner"))
+        title.setObjectName("H1")
+        sub = QLabel(app.tr("Find Working DNS for Restricted Websites"))
+        sub.setObjectName("Muted")
+        sub.setWordWrap(True)
+        v.addWidget(title)
+        v.addWidget(sub)
+        v.addSpacing(4)
+
+        cat_label = QLabel(app.tr("Select the categories to scan"))
+        cat_label.setObjectName("SectionLabel")
+        v.addWidget(cat_label)
+        chips = QHBoxLayout()
+        chips.setSpacing(8)
+        self.chip_iranian = make_chip(app.tr("Iranian DNS"), True)
+        self.chip_foreign = make_chip(app.tr("Foreign DNS"), False)
+        self.chip_custom = make_chip(app.tr("Custom DNS"), False)
+        for c in (self.chip_iranian, self.chip_foreign, self.chip_custom):
+            chips.addWidget(c)
+        chips.addStretch(1)
+        v.addLayout(chips)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.url_entry = SmartLineEdit(app.tr, app.tr("Website URL (e.g., spotify.com)"))
+        self.url_entry.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.scan_btn = make_button(app.tr("Scan"), "primary", "play", size=16)
+        self.stop_btn = make_button(app.tr("Stop"), "soft", "stop", ckey="error", size=16)
+        self.stop_btn.setEnabled(False)
+        row.addWidget(self.url_entry, 1)
+        row.addWidget(self.scan_btn)
+        row.addWidget(self.stop_btn)
+        v.addLayout(row)
+
+        self.progress = QProgressBar()
+        self.progress.setTextVisible(False)
+        self.progress.hide()
+        v.addWidget(self.progress)
+
+        self.box = QPlainTextEdit()
+        self.box.setReadOnly(True)
+        self.box.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
+        self.box.setPlaceholderText(app.tr("Waiting for scan..."))
+        v.addWidget(self.box, 1)
+
+        actions = QHBoxLayout()
+        actions.setSpacing(10)
+        self.combo = QComboBox()
+        self.combo.addItem(app.tr("Waiting for scan..."))
+        self.combo.setEnabled(False)
+        self.combo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.connect_btn = make_button(app.tr("Connect to Selected"), "success", "zap")
+        self.connect_btn.setEnabled(False)
+        actions.addWidget(self.combo, 1)
+        actions.addWidget(self.connect_btn)
+        v.addLayout(actions)
+
+        self.shim = TextShim(self)
+
+    # --- scan state -------------------------------------------------------
+    def begin_scan(self, total):
+        app = self.app
+        self.box.clear()
+        self.scan_btn.setEnabled(False)
+        self.scan_btn.setText(app.tr("Scanning..."))
+        self.stop_btn.setEnabled(True)
+        self.combo.clear()
+        self.combo.addItem(app.tr("Scanning..."))
+        self.combo.setEnabled(False)
+        self.connect_btn.setEnabled(False)
+        self.progress.setRange(0, max(1, total))
+        self.progress.setValue(0)
+        self.progress.show()
+
+    def set_progress(self, index, total):
+        self.progress.setRange(0, max(1, total))
+        self.progress.setValue(index)
+
+    def end_scan(self, working):
+        app = self.app
+        self.scan_btn.setEnabled(True)
+        self.scan_btn.setText(app.tr("Scan"))
+        self.stop_btn.setEnabled(False)
+        self.progress.hide()
+        self.combo.clear()
+        if working:
+            self.combo.addItems(list(working))
+            self.combo.setEnabled(True)
+            self.connect_btn.setEnabled(True)
+        else:
+            self.combo.addItem(app.tr("No working DNS found"))
+            self.combo.setEnabled(False)
+            self.connect_btn.setEnabled(False)
+        self.scroll_to_end()
+
+    # --- output -----------------------------------------------------------
+    def append_result(self, text):
+        stripped = text.lstrip()
+        if stripped.startswith("✅"):
+            color = PAL["success"]
+        elif stripped.startswith("❌"):
+            color = PAL["error"]
+        elif stripped.startswith("⚠"):
+            color = PAL["warning"]
+        elif stripped.startswith("->") or stripped.startswith("-" * 5):
+            color = PAL["faint"]
+        else:
+            color = PAL["text"]
+        fmt = QTextCharFormat()
+        fmt.setForeground(QColor(color))
+        self.box.moveCursor(QTextCursor.MoveOperation.End)
+        self.box.textCursor().insertText(text, fmt)
+
+    def scroll_to_end(self):
+        sb = self.box.verticalScrollBar()
+        sb.setValue(sb.maximum())
+
+
+# =============================================================================
+#  SINGLE INSTANCE + ENTRY POINT
+# =============================================================================
+_MUTEX_HANDLE = None
+
+
+def acquire_single_instance(wait_seconds=0.0):
+    """Windows named mutex. When relaunched elevated, wait for the old copy to exit."""
+    import time
+    mutex_name = "Global\\IranDNSSwitcher_MehrshadAsgary_Mutex"
+    ERROR_ALREADY_EXISTS = 183
+    deadline = time.time() + wait_seconds
+    while True:
+        handle = ctypes.windll.kernel32.CreateMutexW(None, False, mutex_name)
+        if ctypes.windll.kernel32.GetLastError() != ERROR_ALREADY_EXISTS:
+            return handle
+        ctypes.windll.kernel32.CloseHandle(handle)
+        if time.time() >= deadline:
+            return None
+        time.sleep(0.25)
+
+
+def main():
+    global _MUTEX_HANDLE
+    QApplication.setHighDpiScaleFactorRoundingPolicy(Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
+    app = QApplication(sys.argv)
+    app.setStyle("Fusion")
+    app.setQuitOnLastWindowClosed(False)
+    app.setApplicationName(APP_TITLE)
+
+    font = QFont()
+    font.setFamilies(["Segoe UI Variable Text", "Segoe UI", "Vazirmatn", "Tahoma", "Arial"])
+    font.setPixelSize(13)
+    app.setFont(font)
+    app.setStyleSheet(build_qss(PAL, THEME_NAME))
+
+    if os.name != "nt":
+        from PyQt6.QtWidgets import QMessageBox
+        QMessageBox.critical(None, "Compatibility Error", "This application is designed for Windows only.")
         sys.exit(1)
 
     # ==========================================
     # --- SINGLE INSTANCE CHECK (MUTEX) ---
     # ==========================================
-    mutex_name = "Global\\IranDNSSwitcher_MehrshadAsgary_Mutex"
-    mutex = ctypes.windll.kernel32.CreateMutexW(None, False, mutex_name)
-    last_error = ctypes.windll.kernel32.GetLastError()
-    ERROR_ALREADY_EXISTS = 183
-
-    if last_error == ERROR_ALREADY_EXISTS:
-        root = tk.Tk()
-        root.withdraw()
-        
-        hwnd = ctypes.windll.user32.FindWindowW(None, "Iran DNS Switcher")
+    elevated = "--elevated" in sys.argv
+    _MUTEX_HANDLE = acquire_single_instance(6.0 if elevated else 0.0)
+    if _MUTEX_HANDLE is None:
+        hwnd = ctypes.windll.user32.FindWindowW(None, APP_TITLE)
         if hwnd:
             ctypes.windll.user32.ShowWindow(hwnd, 9)
             ctypes.windll.user32.SetForegroundWindow(hwnd)
-            
-        messagebox.showwarning(
-            "Application Already Running", 
-            "Iran DNS Switcher is already open!\n\nPlease check if it is minimized or running in the System Tray (near the Windows clock).", 
-            parent=root
-        )
+        from PyQt6.QtWidgets import QMessageBox
+        QMessageBox.warning(
+            None, "Application Already Running",
+            "Iran DNS Switcher is already open!\n\nPlease check if it is minimized or running in the System Tray (near the Windows clock).")
         sys.exit(0)
-    
-    app = IranDNSSwitcher()
-    app.run()
+
+    window = IranDNSSwitcher()
+    window.show()
+    code = app.exec()
+    window.log("Application closing.")
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()
