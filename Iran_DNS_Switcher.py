@@ -189,6 +189,8 @@ TRANSLATIONS = {
         "IPv6 Servers:\n": "سرورهای IPv6:\n",
         "DNS servers configured automatically through DHCP or no static DNS specified.\n\n": "سرورهای دی ان اس روی حالت خودکار (DHCP) هستند یا دی ان اس ثابتی ثبت نشده است.\n\n",
         "🔒 DoH Status: Active (Encrypted HTTPS connection)\n": "🔒 وضعیت DoH: فعال (اتصال رمزنگاری شده HTTPS)\n",
+        "DNS name: {name}\n\n": "نام دی ان اس: {name}\n\n",
+        "Unknown (not in the list)": "ناشناس (در لیست نیست)",
         "Current DNS Status": "وضعیت فعلی دی ان اس",
         "Failed to get DNS information:\n{e}": "خطا در دریافت اطلاعات دی ان اس:\n{e}",
         "Confirm Exit": "تایید خروج",
@@ -1227,7 +1229,7 @@ HELP_HTML = {
 "Persian": """<h3>۱. شروع کار</h3><ul><li>برنامه پرتابل است و نصب نمی‌خواهد.</li><li>برنامه هنگام اجرا خودش دسترسی ادمین می‌خواهد؛ در پنجره ویندوز «Yes» را بزنید.</li><li>از دکمه کارت شبکه (با آیکن Wi-Fi) در بالای صفحه DNS، شبکه را ببینید. حالت خودکار معمولاً کافی است؛ اگر درست تشخیص نداد (مثلاً با VPN روشن)، Wi-Fi یا Ethernet را دستی انتخاب کنید.</li></ul>
 <h3>۲. اتصال به DNS</h3><ul><li>دسته‌ها: <b>ایرانی</b>، <b>خارجی</b> و <b>دلخواه</b>.</li><li>روی کارت هر DNS کلیک کنید تا روی شبکه انتخاب‌شده اعمال شود و کش DNS پاک شود.</li><li>برای بازگشت به تنظیمات خودکار (DHCP) دکمه <b>دی ان اس پیش‌فرض</b> کنار دسته‌بندی‌ها را بزنید.</li></ul>
 <h3>۳. پینگ</h3><ul><li>پینگ روی هر کارت نمایش داده می‌شود و خودکار هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به پینگ پاسخ نداده است. ممکن است قطع باشد، یا فقط پینگ را مسدود کرده باشد.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
-<h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است.</li></ul>
+<h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است.</li></ul>
 <h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای حذف، روی کارت دلخواه راست‌کلیک کنید.</li><li>در پنجره افزودن، با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
 <h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ از بین DNSهای موفق یکی را انتخاب و به آن وصل شوید.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
 <h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. برای خروج کامل راست‌کلیک و Exit.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. اگر رمزنگاری برقرار نشود، ویندوز ممکن است به حالت عادی برگردد.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
@@ -1237,7 +1239,7 @@ HELP_HTML = {
 "English": """<h3>1. Getting started</h3><ul><li>The app is portable; no installation is needed.</li><li>The app asks for administrator rights when it starts; choose Yes in the Windows prompt.</li><li>Check the network adapter button (Wi-Fi icon) at the top of the DNS page. Auto-detect usually works; if it picks the wrong one (e.g. with a VPN on), choose Wi-Fi or Ethernet yourself.</li></ul>
 <h3>2. Connecting to a DNS</h3><ul><li>Categories: <b>Iranian</b>, <b>Foreign</b> and <b>Custom</b>.</li><li>Click a card to apply that DNS to the selected adapter and flush the DNS cache.</li><li>Press <b>Default DNS</b>, next to the category tabs, to return to automatic (DHCP) settings.</li></ul>
 <h3>3. Ping</h3><ul><li>Each card shows its ping, refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the ping. It may be down, or it may just block ping.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
-<h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional.</li></ul>
+<h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional.</li></ul>
 <h3>5. Custom DNS and backup</h3><ul><li>Right-click a custom card to delete it.</li><li>In the add window, use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
 <h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website and select the categories to test.</li><li>Start the scan, then pick one of the working servers and connect.</li><li>Results depend on your network and the website at that moment.</li></ul>
 <h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. To quit, right-click the icon and choose Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. If encryption fails, Windows may fall back to plain DNS.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
@@ -3091,6 +3093,26 @@ class IranDNSSwitcher(QMainWindow):
         self.set_status(self.tr("Current DNS Status") + "...", "warning")
         threading.Thread(target=self._show_current_dns_worker, daemon=True).start()
 
+    def _find_dns_names(self, ipv4_servers, ipv6_servers):
+        """Names of the listed DNS services that match the system's current servers."""
+        def norm(ip):
+            try:
+                return socket.inet_pton(socket.AF_INET6 if ":" in ip else socket.AF_INET, ip)
+            except (OSError, ValueError):
+                return ip
+
+        current = [norm(ip) for ip in ipv4_servers + ipv6_servers]
+        first = {norm(servers[0]) for servers in (ipv4_servers, ipv6_servers) if servers}
+        scores = {}
+        for dns_list in self.dns_servers.values():
+            for name, values in dns_list.items():
+                # The service's primary address must be the system's primary one.
+                primaries = [norm(values[i]) for i in (0, 2) if len(values) > i and values[i]]
+                if any(ip in first for ip in primaries):
+                    scores[name] = sum(norm(v) in current for v in values if v)
+        best = max(scores.values(), default=0)
+        return [name for name, score in scores.items() if score == best]
+
     def _show_current_dns_worker(self):
         try:
             interface_name = self.get_network_interface()
@@ -3140,6 +3162,10 @@ class IranDNSSwitcher(QMainWindow):
                     self.log(f"Failed to check DoH status: {e}")
 
             dns_info = self.tr("Current DNS Servers for '{interface}':\n\n").format(interface=interface_name)
+            if ipv4_servers or ipv6_servers:
+                names = self._find_dns_names(ipv4_servers, ipv6_servers)
+                name = " / ".join(names) if names else self.tr("Unknown (not in the list)")
+                dns_info += self.tr("DNS name: {name}\n\n").format(name=name)
             if ipv4_servers:
                 dns_info += self.tr("IPv4 Servers:\n")
                 for i, ip in enumerate(ipv4_servers):
