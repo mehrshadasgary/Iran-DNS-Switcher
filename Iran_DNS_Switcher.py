@@ -1248,7 +1248,7 @@ class TextShim:
 HELP_HTML = {
 "Persian": """<h3>۱. شروع کار</h3><ul><li>برنامه پرتابل است و نصب نمی‌خواهد.</li><li>تغییر DNS به دسترسی ادمین نیاز دارد. برای درخواست خودکار آن در هر اجرا، در تنظیمات «همیشه با دسترسی ادمین اجرا شود» را روشن کنید.</li><li>از دکمه کارت شبکه (با آیکن Wi-Fi) در بالای صفحه DNS، شبکه را ببینید. حالت خودکار معمولاً کافی است؛ اگر درست تشخیص نداد (مثلاً با VPN روشن)، Wi-Fi یا Ethernet را دستی انتخاب کنید.</li></ul>
 <h3>۲. اتصال به DNS</h3><ul><li>دسته‌ها: <b>ایرانی</b>، <b>خارجی</b> و <b>دلخواه</b>.</li><li>روی کارت هر DNS کلیک کنید تا روی شبکه انتخاب‌شده اعمال شود و کش DNS پاک شود.</li><li>برای بازگشت به تنظیمات خودکار (DHCP) دکمه <b>دی ان اس پیش‌فرض</b> کنار دسته‌بندی‌ها را بزنید.</li></ul>
-<h3>۳. پینگ</h3><ul><li>پینگ روی هر کارت نمایش داده می‌شود و خودکار هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به پینگ پاسخ نداده است. ممکن است قطع باشد، یا فقط پینگ را مسدود کرده باشد.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
+<h3>۳. پینگ</h3><ul><li>عدد روی هر کارت، زمان پاسخ واقعی DNS به یک درخواست است و هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به درخواست DNS پاسخ نداده است.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
 <h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است. فیلدهای IPv6 با دکمه «آدرس‌های IPv6» باز می‌شوند.</li></ul>
 <h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای حذف، روی کارت دلخواه راست‌کلیک کنید.</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
 <h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده (یا یک IP برای تست پینگ و پورت) را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ DNSهای موفق به ترتیب کمترین پینگ نمایش داده می‌شوند؛ یکی را انتخاب و وصل شوید. اگر جواب، صفحه فیلترینگ باشد «فیلتر است» نوشته می‌شود.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
@@ -1258,7 +1258,7 @@ HELP_HTML = {
 <p>موفق باشید!<br>Mehrshad Asgary</p><p><a href="https://github.com/mehrshadasgary/Iran-DNS-Switcher">github.com/mehrshadasgary/Iran-DNS-Switcher</a></p>""",
 "English": """<h3>1. Getting started</h3><ul><li>The app is portable; no installation is needed.</li><li>Changing DNS needs administrator rights. To be asked at every start, turn on Always Run as Administrator in Settings.</li><li>Check the network adapter button (Wi-Fi icon) at the top of the DNS page. Auto-detect usually works; if it picks the wrong one (e.g. with a VPN on), choose Wi-Fi or Ethernet yourself.</li></ul>
 <h3>2. Connecting to a DNS</h3><ul><li>Categories: <b>Iranian</b>, <b>Foreign</b> and <b>Custom</b>.</li><li>Click a card to apply that DNS to the selected adapter and flush the DNS cache.</li><li>Press <b>Default DNS</b>, next to the category tabs, to return to automatic (DHCP) settings.</li></ul>
-<h3>3. Ping</h3><ul><li>Each card shows its ping, refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the ping. It may be down, or it may just block ping.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
+<h3>3. Ping</h3><ul><li>Each card shows how long the server takes to answer a real DNS query, refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the DNS query.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
 <h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional. The IPv6 addresses button opens the IPv6 fields.</li></ul>
 <h3>5. Custom DNS and backup</h3><ul><li>Right-click a custom card to delete it.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
 <h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website (or an IP to test its ping and ports) and select the categories to test.</li><li>Start the scan, then pick one of the working servers, listed from lowest ping, and connect. A block page answer is reported as Filtered.</li><li>Results depend on your network and the website at that moment.</li></ul>
@@ -2100,7 +2100,7 @@ class IranDNSSwitcher(QMainWindow):
             for dns_name, dns_values in dns_list.items():
                 primary_ip = dns_values[0] if dns_values[0] else (dns_values[2] if len(dns_values) > 2 else "")
                 if primary_ip:
-                    futures[executor.submit(self.ping_dns_server, primary_ip)] = (dns_name, dns_values)
+                    futures[executor.submit(self.dns_latency, primary_ip)] = (dns_name, dns_values)
             for future in concurrent.futures.as_completed(futures):
                 if self.ping_generation != generation:
                     break
@@ -2381,6 +2381,19 @@ class IranDNSSwitcher(QMainWindow):
         if "VPN" in out:
             self.ui(self.set_status, self.tr("VPN is on: ping results are not reliable. Turn it off to see your real ping."), "warning")
 
+    def dns_latency(self, server):
+        """Times a real DNS query. Works even when the server blocks ICMP ping."""
+        start = time.perf_counter()
+        try:
+            resolve_a("google.com", server, timeout=1.5, attempts=1)
+        except socket.timeout:
+            return float("inf"), "Timeout"
+        except Exception as e:
+            self.log(f"DNS query error for {server}: {e}")
+            return float("inf"), "Failed"
+        latency = (time.perf_counter() - start) * 1000
+        return latency, f"{max(1, round(latency))} ms"
+
     def ping_dns_server(self, ip_address):
         if sys.platform == "win32":
             ping_exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "ping.exe")
@@ -2430,7 +2443,7 @@ class IranDNSSwitcher(QMainWindow):
         def one(job):
             name, ip = job
             self.ui(self.set_status, self.tr("Pinging {name}...").format(name=name), "warning")
-            latency, display_string = self.ping_dns_server(ip)
+            latency, display_string = self.dns_latency(ip)
             if display_string in ["Timeout", "Failed", "Error"]:
                 display_string = self.tr(display_string)
             return {"name": name, "ip": ip, "latency": latency, "display": display_string}
@@ -2597,7 +2610,7 @@ class IranDNSSwitcher(QMainWindow):
             self.ui(self.set_status, self.tr("Ping failed: No current DNS found."), "error")
             return
         primary_dns = current_dns_ips[0]
-        latency, display_string = self.ping_dns_server(primary_dns)
+        latency, display_string = self.dns_latency(primary_dns)
         if display_string in ["Timeout", "Failed", "Error"]:
             display_string = self.tr(display_string)
         message = self.tr("Ping result for {ip}:\n\n{display}").format(ip=primary_dns, display=display_string)
@@ -3575,7 +3588,7 @@ class IranDNSSwitcher(QMainWindow):
             return []
         ips = [servers[n][0] or servers[n][2] for n in names]
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            pings = list(pool.map(self.ping_dns_server, ips))
+            pings = list(pool.map(self.dns_latency, ips))
         ordered = sorted(zip(names, pings), key=lambda item: item[1][0])
         return [(name, ping[1]) for name, ping in ordered]
 
