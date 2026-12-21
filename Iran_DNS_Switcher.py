@@ -229,10 +229,11 @@ TRANSLATIONS = {
         "❌ Domain Resolution Failed\n": "❌ خطا در تشخیص دامنه\n",
         "❌ DNS Error\n": "❌ خطای دی ان اس\n",
         "❌ Failed (Too many redirects)\n": "❌ ناموفق (تغییر مسیر بیش از حد)\n",
-        "❌ Timeout (nslookup)\n": "❌ تایم‌اوت (nslookup)\n",
+        "❌ Timeout (DNS did not answer)\n": "❌ تایم‌اوت (دی ان اس جواب نداد)\n",
         "❌ Error: {e}\n": "❌ خطا: {e}\n",
         "❌ Filtered (block page IP: {ip})\n": "❌ فیلتر است (آی‌پی صفحه فیلترینگ: {ip})\n",
         "Ping of working DNS (lowest first):\n": "پینگ دی ان اس‌های موفق (از کمترین):\n",
+        "[{ip}, ping: {ping}] ": "[{ip}، پینگ: {ping}] ",
         "Scan complete.\n": "اسکن کامل شد.\n",
         "No working DNS found": "دی ان اس فعالی یافت نشد",
         "Primary": "اصلی",
@@ -3541,123 +3542,104 @@ class IranDNSSwitcher(QMainWindow):
                         if getattr(self, 'stop_scan_flag', False):
                             break
 
-                        cmd = ["nslookup", current_domain, primary_ip]
-                        startupinfo = None
-                        if sys.platform == "win32":
-                            startupinfo = subprocess.STARTUPINFO()
-                            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                            startupinfo.wShowWindow = subprocess.SW_HIDE
+                        resolved_ips = resolve_a(current_domain, primary_ip)
 
-                        res = subprocess.run(
-                            cmd,
-                            capture_output=True,
-                            text=True,
-                            startupinfo=startupinfo,
-                            timeout=4
-                        )
+                        blocked_ip = next((ip for ip in resolved_ips
+                                           if ip.startswith("10.10.34.") or ip in ("0.0.0.0", "127.0.0.1")), None)
+                        if blocked_ip:
+                            self.ui(lambda ip=blocked_ip: text_box.insert("end", self.tr("❌ Filtered (block page IP: {ip})\n").format(ip=ip)))
+                            break
 
-                        if res.returncode == 0:
-                            ip_pattern = r"\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b"
-                            found_ips = re.findall(ip_pattern, res.stdout)
-                            resolved_ips = [ip for ip in found_ips if ip != primary_ip]
+                        if resolved_ips:
+                            test_ip = resolved_ips[-1]
+                            site_ping = self.ping_dns_server(test_ip)[1]
+                            self.ui(lambda ip=test_ip, ms=site_ping: text_box.insert("end", self.tr("[{ip}, ping: {ping}] ").format(ip=ip, ping=ms)))
+                            try:
+                                if getattr(self, 'stop_scan_flag', False):
+                                    break
 
-                            blocked_ip = next((ip for ip in resolved_ips
-                                               if ip.startswith("10.10.34.") or ip in ("0.0.0.0", "127.0.0.1")), None)
-                            if blocked_ip:
-                                self.ui(lambda ip=blocked_ip: text_box.insert("end", self.tr("❌ Filtered (block page IP: {ip})\n").format(ip=ip)))
-                                break
-
-                            if resolved_ips:
-                                test_ip = resolved_ips[-1]
-                                try:
-                                    if getattr(self, 'stop_scan_flag', False):
-                                        break
-
-                                    context = ssl.create_default_context()
-                                    context.check_hostname = False
-                                    context.verify_mode = ssl.CERT_NONE
-                                    
-                                    with socket.create_connection((test_ip, 443), timeout=4) as sock:
-                                        with context.wrap_socket(sock, server_hostname=current_domain) as ssock:
-                                            request = (
-                                                f"GET / HTTP/1.1\r\n"
-                                                f"Host: {current_domain}\r\n"
-                                                f"User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\r\n"
-                                                f"Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8\r\n"
-                                                f"Accept-Language: en-US,en;q=0.5\r\n"
-                                                f"Connection: close\r\n\r\n"
-                                            )
-                                            ssock.sendall(request.encode())
-                                            
-                                            responseBytes = b""
-                                            while True:
-                                                chunk = ssock.recv(4096)
-                                                if not chunk:
-                                                    break
-                                                responseBytes += chunk
-                                                if len(responseBytes) > 8192: 
-                                                    break
-                                                    
-                                            response = responseBytes.decode(errors='ignore')
-                                            status_line = response.split('\r\n')[0] if '\r\n' in response else response
-                                            
-                                            if "10.10.34." in response:   # the block page itself
-                                                self.ui(lambda: text_box.insert("end", self.tr("❌ Filtered (block page IP: {ip})\n").format(ip="10.10.34.x")))
+                                context = ssl.create_default_context()
+                                context.check_hostname = False
+                                context.verify_mode = ssl.CERT_NONE
+                                
+                                with socket.create_connection((test_ip, 443), timeout=4) as sock:
+                                    with context.wrap_socket(sock, server_hostname=current_domain) as ssock:
+                                        request = (
+                                            f"GET / HTTP/1.1\r\n"
+                                            f"Host: {current_domain}\r\n"
+                                            f"User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36\r\n"
+                                            f"Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8\r\n"
+                                            f"Accept-Language: en-US,en;q=0.5\r\n"
+                                            f"Connection: close\r\n\r\n"
+                                        )
+                                        ssock.sendall(request.encode())
+                                        
+                                        responseBytes = b""
+                                        while True:
+                                            chunk = ssock.recv(4096)
+                                            if not chunk:
                                                 break
-
-                                            if any(code in status_line for code in ["200", "201", "202"]):
-                                                if "Access Denied" in response or "403 Forbidden" in response:
-                                                     self.ui(lambda: text_box.insert("end", self.tr("❌ Blocked (Access Denied by Firewall)\n")))
-                                                else:
-                                                     self.ui(lambda sl=status_line: text_box.insert("end", self.tr("✅ Works ({status})\n").format(status=sl)))
-                                                     working_servers.append(name)
-                                                break 
+                                            responseBytes += chunk
+                                            if len(responseBytes) > 8192: 
+                                                break
                                                 
-                                            elif any(code in status_line for code in ["301", "302", "307", "308"]):
-                                                loc_match = re.search(r'(?i)Location:\s*([^\r\n]+)', response)
-                                                if loc_match:
-                                                    loc = loc_match.group(1).strip()
-                                                    abs_url = urllib.parse.urljoin(f"https://{current_domain}", loc)
-                                                    new_domain = urllib.parse.urlparse(abs_url).netloc.split(':')[0]
-                                                    
-                                                    if new_domain == current_domain:
-                                                        self.ui(lambda: text_box.insert("end", self.tr("✅ Works (Internal Redirect)\n")))
-                                                        working_servers.append(name)
-                                                        break
-                                                    else:
-                                                        self.ui(lambda nd=new_domain: text_box.insert("end", self.tr("-> {domain} ... ").format(domain=nd)))
-                                                        current_domain = new_domain
-                                                        redirect_count += 1
-                                                else:
-                                                    self.ui(lambda: text_box.insert("end", self.tr("⚠️ Redirected without Location header.\n")))
-                                                    break
-                                            
-                                            elif "403" in status_line or "401" in status_line:
-                                                self.ui(lambda sl=status_line: text_box.insert("end", self.tr("❌ Blocked ({status})\n").format(status=sl)))
-                                                break
+                                        response = responseBytes.decode(errors='ignore')
+                                        status_line = response.split('\r\n')[0] if '\r\n' in response else response
+                                        
+                                        if "10.10.34." in response:   # the block page itself
+                                            self.ui(lambda: text_box.insert("end", self.tr("❌ Filtered (block page IP: {ip})\n").format(ip="10.10.34.x")))
+                                            break
+
+                                        if any(code in status_line for code in ["200", "201", "202"]):
+                                            if "Access Denied" in response or "403 Forbidden" in response:
+                                                 self.ui(lambda: text_box.insert("end", self.tr("❌ Blocked (Access Denied by Firewall)\n")))
                                             else:
-                                                self.ui(lambda sl=status_line: text_box.insert("end", self.tr("⚠️ Reached, but: {status}\n").format(status=sl)))
-                                                break
+                                                 self.ui(lambda sl=status_line: text_box.insert("end", self.tr("✅ Works ({status})\n").format(status=sl)))
+                                                 working_servers.append(name)
+                                            break 
+                                            
+                                        elif any(code in status_line for code in ["301", "302", "307", "308"]):
+                                            loc_match = re.search(r'(?i)Location:\s*([^\r\n]+)', response)
+                                            if loc_match:
+                                                loc = loc_match.group(1).strip()
+                                                abs_url = urllib.parse.urljoin(f"https://{current_domain}", loc)
+                                                new_domain = urllib.parse.urlparse(abs_url).netloc.split(':')[0]
                                                 
-                                except socket.timeout:
-                                    self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Timeout)\n")))
-                                    break
-                                except Exception:
-                                    self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Connection Error)\n")))
-                                    break
-                            else:
-                                self.ui(lambda: text_box.insert("end", self.tr("❌ Domain Resolution Failed\n")))
+                                                if new_domain == current_domain:
+                                                    self.ui(lambda: text_box.insert("end", self.tr("✅ Works (Internal Redirect)\n")))
+                                                    working_servers.append(name)
+                                                    break
+                                                else:
+                                                    self.ui(lambda nd=new_domain: text_box.insert("end", self.tr("-> {domain} ... ").format(domain=nd)))
+                                                    current_domain = new_domain
+                                                    redirect_count += 1
+                                            else:
+                                                self.ui(lambda: text_box.insert("end", self.tr("⚠️ Redirected without Location header.\n")))
+                                                break
+                                        
+                                        elif "403" in status_line or "401" in status_line:
+                                            self.ui(lambda sl=status_line: text_box.insert("end", self.tr("❌ Blocked ({status})\n").format(status=sl)))
+                                            break
+                                        else:
+                                            self.ui(lambda sl=status_line: text_box.insert("end", self.tr("⚠️ Reached, but: {status}\n").format(status=sl)))
+                                            break
+                                            
+                            except socket.timeout:
+                                self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Timeout)\n")))
+                                break
+                            except Exception:
+                                self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Connection Error)\n")))
                                 break
                         else:
-                            self.ui(lambda: text_box.insert("end", self.tr("❌ DNS Error\n")))
+                            self.ui(lambda: text_box.insert("end", self.tr("❌ Domain Resolution Failed\n")))
                             break
                             
                     else:
                         if not getattr(self, 'stop_scan_flag', False):
                             self.ui(lambda: text_box.insert("end", self.tr("❌ Failed (Too many redirects)\n")))
                         
-                except subprocess.TimeoutExpired:
-                    self.ui(lambda: text_box.insert("end", self.tr("❌ Timeout (nslookup)\n")))
+                except socket.timeout:
+                    self.ui(lambda: text_box.insert("end", self.tr("❌ Timeout (DNS did not answer)\n")))
                 except Exception as e:
                     self.ui(lambda err=e: text_box.insert("end", self.tr("❌ Error: {e}\n").format(e=err)))
                 
@@ -3832,6 +3814,52 @@ def acquire_single_instance(wait_seconds=0.0):
         if time.time() >= deadline:
             return None
         time.sleep(0.25)
+
+
+def resolve_a(domain, server, timeout=2.0, attempts=2):
+    """Asks one DNS server for a domain's IPv4 addresses with a single UDP query.
+
+    Returns [] if the server has no address; raises socket.timeout if it never answers.
+    """
+    name = b"".join(bytes([len(p)]) + p for p in domain.strip(".").encode("idna").split(b"."))
+    query_id = os.urandom(2)
+    query = query_id + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + name + b"\x00\x00\x01\x00\x01"
+
+    def skip_name(data, pos):
+        while data[pos]:
+            if data[pos] >= 0xC0:      # compression pointer
+                return pos + 2
+            pos += data[pos] + 1
+        return pos + 1
+
+    family = socket.AF_INET6 if ":" in server else socket.AF_INET
+    with socket.socket(family, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(timeout)
+        sock.connect((server, 53))
+        for attempt in range(attempts):
+            try:
+                sock.send(query)
+                data = sock.recv(4096)
+                while data[:2] != query_id:
+                    data = sock.recv(4096)
+                break
+            except socket.timeout:
+                if attempt == attempts - 1:
+                    raise
+
+    pos = 12
+    for _ in range(int.from_bytes(data[4:6], "big")):
+        pos = skip_name(data, pos) + 4
+    addresses = []
+    for _ in range(int.from_bytes(data[6:8], "big")):
+        pos = skip_name(data, pos)
+        rtype = int.from_bytes(data[pos:pos + 2], "big")
+        length = int.from_bytes(data[pos + 8:pos + 10], "big")
+        pos += 10
+        if rtype == 1 and length == 4:
+            addresses.append(socket.inet_ntoa(data[pos:pos + 4]))
+        pos += length
+    return addresses
 
 
 def admin_by_default():
