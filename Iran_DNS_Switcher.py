@@ -1256,6 +1256,13 @@ class IranDNSSwitcher(QMainWindow):
         self.save_file = os.path.join(app_folder, "custom_dns.json")
         self.dns_list_file = os.path.join(app_folder, "dns_list.json")
         self.settings_file = os.path.join(app_folder, "settings.json")
+        self.ping_order_file = os.path.join(app_folder, "ping_order.json")
+        self.ping_order = {}              # {category: [[name, last ping], ...]}
+        try:
+            with open(self.ping_order_file, "r", encoding="utf-8") as f:
+                self.ping_order = dict(json.load(f))
+        except (OSError, ValueError, TypeError):
+            pass                          # first run or damaged file
 
         # --- Settings state (same JSON keys as before) ---
         self.startup_enabled = False
@@ -1973,13 +1980,17 @@ class IranDNSSwitcher(QMainWindow):
             return
 
         cards = []
-        for dns_name, dns_values in dns_list.items():
+        saved = dict(self.ping_order.get(category_name, []))
+        rank = {name: i for i, name in enumerate(saved)}
+        for dns_name, dns_values in sorted(dns_list.items(), key=lambda item: rank.get(item[0], len(rank))):
             primary, secondary = self._display_ips(dns_values)
             has_v6 = len(dns_values) > 2 and bool(dns_values[2] or (len(dns_values) > 3 and dns_values[3]))
             card = DnsCard(category_name, dns_name, primary, secondary, has_v6)
             card.clicked.connect(lambda cat=category_name, name=dns_name: self.change_dns(cat, name))
             if category_name == "Custom":
                 card.context_requested.connect(lambda pos, name=dns_name: self.show_delete_menu(pos, name))
+            if dns_name in saved:
+                card.set_ping(saved[dns_name])
             self.active_ping_cards[dns_name] = card
             cards.append(card)
         self.dns_grid.set_items(cards)
@@ -2043,6 +2054,15 @@ class IranDNSSwitcher(QMainWindow):
         ordered = sorted(self.active_ping_cards.items(),
                          key=lambda item: latencies.get(item[0], float("inf")))
         self.dns_grid.reorder([card for _, card in ordered])
+        self.ping_order[self.current_category] = [[name, card.badge.text()] for name, card in ordered]
+        self._save_ping_order()
+
+    def _save_ping_order(self):
+        try:
+            with open(self.ping_order_file, "w", encoding="utf-8") as f:
+                json.dump(self.ping_order, f, ensure_ascii=False, indent=2)
+        except OSError as e:
+            self.log(f"Could not save ping order: {e}")
 
     def _update_button_ping_text(self, dns_name, dns_values, ping_str, generation):
         if self.ping_generation != generation:
@@ -2344,6 +2364,18 @@ class IranDNSSwitcher(QMainWindow):
         return "ok" if v < 80 else "mid" if v < 200 else "slow"
 
     def _update_all_ping_results_ui(self, results):
+        for category, dns_list in self.dns_servers.items():
+            self.ping_order[category] = [[r["name"], r["display"]] for r in results if r["name"] in dns_list]
+        self._save_ping_order()
+        visible = []
+        for name, ping in self.ping_order.get(self.current_category, []):
+            card = self.active_ping_cards.get(name)
+            if card is not None:
+                card.set_ping(ping)
+                visible.append(card)
+        if visible and len(visible) == len(self.active_ping_cards):
+            self.dns_grid.reorder(visible)
+
         old = getattr(self, "all_ping_window", None)
         if old is not None:
             try:
