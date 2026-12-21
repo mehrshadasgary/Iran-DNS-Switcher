@@ -264,6 +264,8 @@ TRANSLATIONS["Persian"].update({
     "Version": "نسخه",
     "Name": "نام",
     "Back": "بازگشت",
+    "VPN is on: ping results are not reliable. Turn it off to see your real ping.":
+        "VPN روشن است: نتایج پینگ قابل اعتماد نیست. برای پینگ واقعی آن را خاموش کنید.",
 })
 
 # =============================================================================
@@ -2013,7 +2015,7 @@ class IranDNSSwitcher(QMainWindow):
 
     def _run_live_pings(self, dns_list, generation):
         """Runs ping for the currently displayed category in the background."""
-        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=16) as executor:
             futures = {}
             latencies = {}
             for dns_name, dns_values in dns_list.items():
@@ -2032,6 +2034,7 @@ class IranDNSSwitcher(QMainWindow):
                     self.log(f"Live ping failed for {dns_name}: {e}")
         # all results are in: order the cards from fastest to slowest
         self.ui(self._sort_cards_by_ping, latencies, generation)
+        self._warn_if_vpn()
 
     def _sort_cards_by_ping(self, latencies, generation):
         """Fastest first; timeouts and failed servers go to the end."""
@@ -2258,9 +2261,24 @@ class IranDNSSwitcher(QMainWindow):
         self.msg_success(self.tr("Update Complete"), self.tr("The DNS list has been successfully updated from GitHub."))
 
     # -------------------------------------------------------------------- ping
+    def _warn_if_vpn(self):
+        """Tells the user when traffic goes through a VPN (call from a worker thread)."""
+        if sys.platform != "win32":
+            return
+        script = ("$i=(Find-NetRoute -RemoteIPAddress '8.8.8.8')[0].InterfaceIndex;"
+                  "if((Get-NetAdapter -Physical).ifIndex -notcontains $i){'VPN'}")
+        try:
+            out = run_cmd(["powershell", "-NoProfile", "-Command", script], timeout=8, shell=False).stdout
+        except Exception as e:
+            self.log(f"VPN check failed: {e}")
+            return
+        if "VPN" in out:
+            self.ui(self.set_status, self.tr("VPN is on: ping results are not reliable. Turn it off to see your real ping."), "warning")
+
     def ping_dns_server(self, ip_address):
         if sys.platform == "win32":
-            command = ["ping", "-n", "1", "-w", "1000", ip_address]
+            ping_exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "ping.exe")
+            command = [ping_exe, "-n", "1", "-w", "1000", ip_address]
         else:
             command = ["ping", "-c", "1", "-W", "1", ip_address]
         try:
@@ -2278,6 +2296,8 @@ class IranDNSSwitcher(QMainWindow):
                 match = re.search(r"time(?:<|=)(\d+(?:\.\d+)?)\s?ms", output)
                 if match:
                     latency = float(match.group(1))
+                    if latency <= 2:   # impossible for a remote server: a VPN answered locally
+                        return float("inf"), "VPN"
                     return latency, f"{int(latency)} ms"
             if "Request timed out" in output or "Destination host unreachable" in output:
                 return float("inf"), "Timeout"
@@ -2309,10 +2329,11 @@ class IranDNSSwitcher(QMainWindow):
                 display_string = self.tr(display_string)
             return {"name": name, "ip": ip, "latency": latency, "display": display_string}
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
             ping_results = list(ex.map(one, jobs))
         sorted_results = sorted(ping_results, key=lambda x: x["latency"])
         self.ui(self._update_all_ping_results_ui, sorted_results)
+        self._warn_if_vpn()
 
     @staticmethod
     def _latency_tone(display):
