@@ -26,7 +26,7 @@ except ImportError:          # non-Windows (the app itself is Windows-only)
 
 from PyQt6.QtCore import (
     Qt, QObject, QTimer, QSize, QPoint, QRectF, QByteArray, QPropertyAnimation,
-    QEasingCurve, pyqtSignal, pyqtProperty
+    QEasingCurve, QParallelAnimationGroup, pyqtSignal, pyqtProperty
 )
 from PyQt6.QtGui import (
     QIcon, QPixmap, QPainter, QColor, QFont, QPen, QBrush, QLinearGradient,
@@ -36,7 +36,7 @@ from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QDialog, QFrame, QLabel, QPushButton,
     QAbstractButton, QButtonGroup, QLineEdit, QComboBox, QPlainTextEdit,
     QScrollArea, QStackedWidget, QProgressBar, QMenu, QFileDialog, QSystemTrayIcon,
-    QVBoxLayout, QHBoxLayout, QGridLayout, QSizePolicy
+    QVBoxLayout, QHBoxLayout, QGridLayout, QSizePolicy, QGraphicsOpacityEffect
 )
 from PyQt6.QtSvg import QSvgRenderer
 
@@ -263,6 +263,7 @@ TRANSLATIONS["Persian"].update({
     "Right-click a custom DNS to delete it": "برای حذف دی ان اس دلخواه روی آن راست‌کلیک کنید",
     "Version": "نسخه",
     "Name": "نام",
+    "Back": "بازگشت",
 })
 
 # =============================================================================
@@ -353,6 +354,8 @@ ICON_PATHS = {
     "external": '<path d="M7 17L17 7M9 7h8v8"/>',
     "reset": '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>',
     "bolt": '<path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="currentColor"/>',
+    "arrow-left": '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+    "arrow-right": '<path d="M5 12h14M13 6l6 6-6 6"/>',
     "dot": '<circle cx="12" cy="12" r="4" fill="currentColor"/>',
 }
 _PIXMAP_CACHE = {}
@@ -1039,6 +1042,30 @@ class AppDialog(QDialog):
         apply_titlebar_theme(self)
 
 
+class AppPage(QWidget):
+    """An in-window page (replaces the old separate windows)."""
+    finished = pyqtSignal()
+
+    def __init__(self, app):
+        super().__init__()
+        self.app = app
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(12)
+        rtl = app.language == "Persian"
+        back = make_button(app.tr("Back"), "soft", "arrow-right" if rtl else "arrow-left", size=16)
+        back.clicked.connect(lambda: self.close())
+        outer.addWidget(back, 0, Qt.AlignmentFlag.AlignLeft)
+        self.body = QWidget()
+        outer.addWidget(self.body, 1)
+
+    def show(self, nav=None):
+        self.app.open_page(self, nav)
+
+    def close(self):
+        self.app.close_page(self)
+
+
 class MessageDialog(AppDialog):
     ICONS = {"info": ("info", "primary"), "question": ("help", "primary"), "warning": ("alert", "warning"),
              "error": ("x-circle", "error"), "success": ("check-circle", "success")}
@@ -1429,6 +1456,7 @@ class IranDNSSwitcher(QMainWindow):
         c = QVBoxLayout(content)
         c.setContentsMargins(26, 24, 26, 18)
         c.setSpacing(16)
+        self._subpage, self._base, self._anim = None, 0, None
         self.pages = QStackedWidget()
         self.pages.setObjectName("PageHost")
         self.page_home = self._build_home_page()
@@ -1440,6 +1468,66 @@ class IranDNSSwitcher(QMainWindow):
         outer.addWidget(content, 1)
 
         self.nav_dns.setChecked(True)
+
+    # ---- page navigation
+    def open_page(self, page, nav=None):
+        old, self._subpage = self._subpage, page
+        self._stop_anim()
+        self.pages.addWidget(page)
+        self._switch_to(page)
+        self._dispose_page(old)
+        (nav or self.nav_dns).setChecked(True)
+
+    def close_page(self, page):
+        if page is self._subpage:
+            self.show_main(self._base)
+
+    def show_main(self, index):
+        old, self._subpage = self._subpage, None
+        self._base = index
+        self._stop_anim()
+        self._switch_to(self.pages.widget(index))
+        self._dispose_page(old)
+        (self.settings_nav if index else self.nav_dns).setChecked(True)
+
+    def _dispose_page(self, page):
+        if page is None:
+            return
+        self.pages.removeWidget(page)
+        page.hide()
+        page.finished.emit()
+        page.deleteLater()
+
+    def _switch_to(self, widget):
+        """Shows a page with a short slide + fade."""
+        if self.pages.currentWidget() is widget:
+            return
+        self.pages.setCurrentWidget(widget)
+        effect = QGraphicsOpacityEffect(widget)
+        widget.setGraphicsEffect(effect)
+        fade = QPropertyAnimation(effect, b"opacity")
+        fade.setStartValue(0.0)
+        fade.setEndValue(1.0)
+        slide = QPropertyAnimation(widget, b"pos")
+        slide.setStartValue(QPoint(-40 if self.language == "Persian" else 40, 0))
+        slide.setEndValue(QPoint(0, 0))
+        group = QParallelAnimationGroup(self)
+        for a in (fade, slide):
+            a.setDuration(260)
+            a.setEasingCurve(QEasingCurve.Type.OutCubic)
+            group.addAnimation(a)
+        group.finished.connect(self._stop_anim)
+        self._anim = (group, widget)
+        group.start()
+
+    def _stop_anim(self):
+        if self._anim is None:
+            return
+        (group, widget), self._anim = self._anim, None
+        group.stop()
+        widget.move(0, 0)
+        widget.setGraphicsEffect(None)
+        group.deleteLater()
 
     # ---- sidebar
     def _build_sidebar(self):
@@ -1478,17 +1566,18 @@ class IranDNSSwitcher(QMainWindow):
         sb.addSpacing(18)
 
         self.nav_dns = NavButton("globe", "", checkable=True)
-        self.url_scanner_btn = NavButton("search", "")
+        self.url_scanner_btn = NavButton("search", "", checkable=True)
         self.settings_nav = NavButton("sliders", "", checkable=True)
         group = QButtonGroup(self)
         group.setExclusive(True)
         group.addButton(self.nav_dns)
         group.addButton(self.settings_nav)
+        group.addButton(self.url_scanner_btn)
         self.reg_text(self.nav_dns, "DNS")
         self.reg_text(self.url_scanner_btn, "URL Scanner")
         self.reg_text(self.settings_nav, "Settings")
-        self.nav_dns.clicked.connect(lambda: self.pages.setCurrentIndex(0))
-        self.settings_nav.clicked.connect(lambda: self.pages.setCurrentIndex(1))
+        self.nav_dns.clicked.connect(lambda: self.show_main(0))
+        self.settings_nav.clicked.connect(lambda: self.show_main(1))
         self.url_scanner_btn.clicked.connect(self.show_url_scanner_window)
         for b in (self.nav_dns, self.url_scanner_btn, self.settings_nav):
             sb.addWidget(b)
@@ -1500,7 +1589,8 @@ class IranDNSSwitcher(QMainWindow):
         sb.addSpacing(6)
 
         self.help_btn = NavButton("help", "", mini=True)
-        self.log_btn = NavButton("file", "", mini=True)
+        self.log_btn = NavButton("file", "", checkable=True, mini=True)
+        group.addButton(self.log_btn)
         self.update_dns_btn = NavButton("refresh", "", mini=True)
         self.reg_text(self.help_btn, "Help")
         self.reg_text(self.log_btn, "Log")
@@ -1978,11 +2068,9 @@ class IranDNSSwitcher(QMainWindow):
             except RuntimeError:
                 pass
 
-        dlg = AppDialog(self, self.tr("Application Log"))
-        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dlg.resize(780, 540)
-        v = QVBoxLayout(dlg)
-        v.setContentsMargins(20, 20, 20, 18)
+        dlg = AppPage(self)
+        v = QVBoxLayout(dlg.body)
+        v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(14)
         head = QLabel(self.tr("Application Log"))
         head.setObjectName("H1")
@@ -2019,7 +2107,7 @@ class IranDNSSwitcher(QMainWindow):
         row.addWidget(close_btn)
         v.addLayout(row)
         self.log_window = dlg
-        dlg.show()
+        dlg.show(self.log_btn)
 
     @staticmethod
     def _safe_disconnect(signal, slot):
@@ -2242,11 +2330,9 @@ class IranDNSSwitcher(QMainWindow):
             except RuntimeError:
                 pass
 
-        dlg = AppDialog(self, self.tr("All DNS Ping Results"))
-        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dlg.resize(560, 620)
-        v = QVBoxLayout(dlg)
-        v.setContentsMargins(22, 22, 22, 18)
+        dlg = AppPage(self)
+        v = QVBoxLayout(dlg.body)
+        v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(14)
         head = QLabel(self.tr("Ping Results (Sorted by Latency):"))
         head.setObjectName("H2")
@@ -2504,10 +2590,15 @@ class IranDNSSwitcher(QMainWindow):
             except RuntimeError:
                 pass
 
-        dlg = AppDialog(self, self.tr("Manage Custom DNS"))
-        dlg.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dlg.setFixedWidth(520)
-        v = QVBoxLayout(dlg)
+        dlg = AppPage(self)
+        center = QVBoxLayout(dlg.body)
+        center.setContentsMargins(0, 0, 0, 0)
+        card = QFrame()
+        card.setObjectName("Card")
+        card.setFixedWidth(580)
+        center.addWidget(card, 0, Qt.AlignmentFlag.AlignHCenter)
+        center.addStretch(1)
+        v = QVBoxLayout(card)
         v.setContentsMargins(26, 24, 26, 22)
         v.setSpacing(12)
 
@@ -3191,7 +3282,7 @@ class IranDNSSwitcher(QMainWindow):
         dlg.stop_btn.clicked.connect(self.stop_url_scan)
         dlg.connect_btn.clicked.connect(self.connect_from_scanner)
         dlg.finished.connect(lambda: setattr(self, "stop_scan_flag", True))
-        dlg.show()
+        dlg.show(self.url_scanner_btn)
         dlg.url_entry.setFocus()
 
     def connect_from_scanner(self):
@@ -3405,16 +3496,13 @@ class IranDNSSwitcher(QMainWindow):
 # =============================================================================
 #  URL SCANNER DIALOG
 # =============================================================================
-class ScannerDialog(AppDialog):
+class ScannerDialog(AppPage):
     """UI of the 'Sanction Bypass Scanner'. The scanning logic lives in IranDNSSwitcher."""
     def __init__(self, app):
-        super().__init__(app, app.tr("Sanction Bypass Scanner"))
-        self.app = app
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        self.resize(660, 740)
+        super().__init__(app)
 
-        v = QVBoxLayout(self)
-        v.setContentsMargins(26, 24, 26, 20)
+        v = QVBoxLayout(self.body)
+        v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(14)
 
         title = QLabel(app.tr("Sanction Bypass Scanner"))
