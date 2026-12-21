@@ -11,6 +11,7 @@ import ctypes
 import threading
 import subprocess
 import tempfile
+import time
 import webbrowser
 import weakref
 import urllib.parse
@@ -1319,8 +1320,24 @@ class IranDNSSwitcher(QMainWindow):
         self.center_window(1120, 760)
         self._init_tray()
 
+        self.ping_timer = QTimer(self)
+        self.ping_timer.timeout.connect(self._auto_refresh_pings)
+        self.ping_timer.start(self.PING_INTERVAL * 1000)
+
         # --- Start Update Check in a Background Thread ---
         threading.Thread(target=self.check_for_updates, daemon=True).start()
+
+    PING_INTERVAL = 60      # seconds
+
+    def _auto_refresh_pings(self):
+        """Re-pings the visible category; idle when hidden, minimized or under the mouse."""
+        if (not self.isVisible() or self.isMinimized() or self.pages.currentWidget() is not self.page_home
+                or self.dns_grid.underMouse() or not self.active_ping_cards):
+            return
+        self.ping_generation += 1
+        dns_list = dict(self.dns_servers.get(self.current_category, {}))
+        threading.Thread(target=self._run_live_pings, args=(dns_list, self.ping_generation, False),
+                         daemon=True).start()
 
     # ------------------------------------------------------------------ helpers
     def tr(self, text, **kwargs):
@@ -2024,7 +2041,7 @@ class IranDNSSwitcher(QMainWindow):
             v.addWidget(btn, 0, Qt.AlignmentFlag.AlignCenter)
         return box
 
-    def _run_live_pings(self, dns_list, generation):
+    def _run_live_pings(self, dns_list, generation, warn=True):
         """Runs ping for the currently displayed category in the background."""
         with concurrent.futures.ThreadPoolExecutor(max_workers=16) as executor:
             futures = {}
@@ -2045,7 +2062,8 @@ class IranDNSSwitcher(QMainWindow):
                     self.log(f"Live ping failed for {dns_name}: {e}")
         # all results are in: order the cards from fastest to slowest
         self.ui(self._sort_cards_by_ping, latencies, generation)
-        self._warn_if_vpn()
+        if warn:
+            self._warn_if_vpn()
 
     def _sort_cards_by_ping(self, latencies, generation):
         """Fastest first; timeouts and failed servers go to the end."""
