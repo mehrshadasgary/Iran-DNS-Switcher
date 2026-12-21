@@ -960,6 +960,11 @@ class CardGrid(QScrollArea):
         self.items = list(widgets)
         self.relayout(force=True)
 
+    def reorder(self, widgets):
+        """Re-arranges the existing cards without recreating them."""
+        self.items = list(widgets)
+        self.relayout(force=True)
+
     def set_empty(self, widget):
         self.clear()
         self._empty = widget
@@ -1923,6 +1928,7 @@ class IranDNSSwitcher(QMainWindow):
         """Runs ping for the currently displayed category in the background."""
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
             futures = {}
+            latencies = {}
             for dns_name, dns_values in dns_list.items():
                 primary_ip = dns_values[0] if dns_values[0] else (dns_values[2] if len(dns_values) > 2 else "")
                 if primary_ip:
@@ -1933,9 +1939,20 @@ class IranDNSSwitcher(QMainWindow):
                 dns_name, dns_values = futures[future]
                 try:
                     latency, display_string = future.result()
+                    latencies[dns_name] = latency
                     self.ui(self._update_button_ping_text, dns_name, dns_values, display_string, generation)
                 except Exception as e:
                     self.log(f"Live ping failed for {dns_name}: {e}")
+        # all results are in: order the cards from fastest to slowest
+        self.ui(self._sort_cards_by_ping, latencies, generation)
+
+    def _sort_cards_by_ping(self, latencies, generation):
+        """Fastest first; timeouts and failed servers go to the end."""
+        if self.ping_generation != generation:
+            return
+        ordered = sorted(self.active_ping_cards.items(),
+                         key=lambda item: latencies.get(item[0], float("inf")))
+        self.dns_grid.reorder([card for _, card in ordered])
 
     def _update_button_ping_text(self, dns_name, dns_values, ping_str, generation):
         if self.ping_generation != generation:
