@@ -902,12 +902,11 @@ class DnsCard(QFrame):
         top.addWidget(self.icon)
         top.addWidget(self.title, 1)
         top.addWidget(self.badge)
-        self.star = QPushButton("★" if favorite else "☆")
+        self.star = QPushButton()
+        self.star.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # a mouse click must not move focus
         self.star.setCursor(Qt.CursorShape.PointingHandCursor)
         self.star.setFixedSize(22, 22)
-        self.star.setStyleSheet(
-            "QPushButton { background: transparent; border: none; padding: 0; font-size: 18px; "
-            f"color: {PAL['warning'] if favorite else PAL['muted']}; }}")
+        self.set_favorite(favorite)
         self.star.clicked.connect(lambda _=False: self.favorite_clicked.emit())
         top.addWidget(self.star)
         root.addLayout(top)
@@ -929,6 +928,12 @@ class DnsCard(QFrame):
 
         for w in (self.icon, self.title, self.badge, self.ips):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+
+    def set_favorite(self, favorite):
+        self.star.setText("★" if favorite else "☆")
+        self.star.setStyleSheet(
+            "QPushButton { background: transparent; border: none; padding: 0; font-size: 18px; "
+            f"color: {PAL['warning'] if favorite else PAL['muted']}; }}")
 
     def set_ping(self, text):
         tone = "bad"
@@ -2159,8 +2164,26 @@ class IranDNSSwitcher(QMainWindow):
         else:
             self.favorites.append(key)
         self.save_settings()
-        # redraw after the click has finished, because it replaces the clicked card
-        QTimer.singleShot(0, lambda: self.display_dns_for_category(self.current_category))
+        self._update_favorite_card(category, name)
+
+    def _update_favorite_card(self, category, name):
+        """Updates the star and the card order in place, so the list keeps its scroll position."""
+        card = self.active_ping_cards.get(name)
+        if card is None:
+            return
+        card.set_favorite(self._is_favorite(category, name))
+        names = list(self.dns_servers.get(category, {}))
+
+        def order(item):
+            ms = re.match(r"\s*(\d+)\s*ms", item[1].badge.text())
+            return (not self._is_favorite(category, item[0]),
+                    int(ms[1]) if ms else float("inf"), names.index(item[0]))
+
+        bar = self.dns_grid.verticalScrollBar()
+        position = bar.value()
+        self.dns_grid.reorder([c for _, c in sorted(self.active_ping_cards.items(), key=order)])
+        bar.setValue(position)
+        QTimer.singleShot(0, lambda: bar.setValue(position))   # again after the layout settles
 
     def _save_ping_order(self):
         try:
