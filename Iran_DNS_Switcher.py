@@ -244,6 +244,10 @@ TRANSLATIONS = {
         "✅ Works (browser check page)\n": "✅ کار می‌کند (صفحه بررسی مرورگر)\n",
         "❌ Failed (Invalid certificate)\n": "❌ ناموفق (گواهی امنیتی نامعتبر)\n",
         "Working DNS: {count} of {total}\n": "دی ان اس موفق: {count} از {total}\n",
+        "✗ DNS was not changed": "✗ دی ان اس تغییر نکرد",
+        "DNS was not applied. Run as administrator and check the selected network adapter.\n\n{detail}": "دی ان اس اعمال نشد. برنامه را با دسترسی ادمین اجرا کنید و کارت شبکه انتخاب‌شده را بررسی کنید.\n\n{detail}",
+        "\n⚠️ IPv6 settings were not applied": "\n⚠️ تنظیمات IPv6 اعمال نشد",
+        "\n\n⚠️ DoH could not be enabled": "\n\n⚠️ DoH فعال نشد",
         "Scan complete.\n": "اسکن کامل شد.\n",
         "No working DNS found": "دی ان اس فعالی یافت نشد",
         "Primary": "اصلی",
@@ -3033,6 +3037,26 @@ class IranDNSSwitcher(QMainWindow):
             self.log(f"Executing command: {cmd}")
         return run_cmd(cmd)
 
+    def _missing_dns(self, family, interface_name, expected):
+        """Reads the adapter's DNS back and returns the expected addresses that are not set."""
+        output = run_cmd(f'netsh interface {family} show dns name="{interface_name}"', timeout=10).stdout
+
+        def norm(text):
+            try:
+                return ipaddress.ip_address(text.split("%")[0])
+            except ValueError:
+                return None
+
+        present = {norm(line.split()[-1]) for line in output.splitlines() if line.split()}
+        return [ip for ip in expected if ip and norm(ip) not in present]
+
+    def _report_dns_failure(self, detail):
+        self.log(f"DNS change failed: {detail}")
+        self.ui(self.set_status, self.tr("✗ DNS was not changed"), "error")
+        self.ui(self.msg_error, self.tr("Error"), self.tr(
+            "DNS was not applied. Run as administrator and check the selected network adapter.\n\n{detail}"
+        ).format(detail=detail))
+
     def _apply_dns_settings_threaded_logic(self, dns_name, dns_servers_list, interface_name):
         try:
             primary_ipv4 = dns_servers_list[0] if len(dns_servers_list) > 0 else ""
@@ -3045,7 +3069,12 @@ class IranDNSSwitcher(QMainWindow):
             if primary_ipv4 == "auto":
                 # Clear IPv4 static and set DHCP
                 self._netsh(f'netsh interface ipv4 delete dnsserver "{interface_name}" all')
-                self._netsh(f'netsh interface ipv4 set dns name="{interface_name}" source=dhcp')
+                result = self._netsh(f'netsh interface ipv4 set dns name="{interface_name}" source=dhcp')
+                # netsh can report an error when DHCP is already on, so check the real state too
+                if result.returncode != 0 and "DHCP" not in run_cmd(
+                        f'netsh interface ipv4 show dns name="{interface_name}"', timeout=10).stdout:
+                    self._report_dns_failure(result.stdout.strip())
+                    return
                 # Clear IPv6 static and set DHCP
                 self._netsh(f'netsh interface ipv6 delete dnsserver "{interface_name}" all')
                 self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" source=dhcp')
@@ -3077,6 +3106,7 @@ class IranDNSSwitcher(QMainWindow):
                         self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" static ::1')
 
                 # 3. DoH Handling
+                doh_failed = False
                 if doh_enabled:
                     for ip in [primary_ipv4, secondary_ipv4, primary_ipv6, secondary_ipv6]:
                         if ip and ip != "auto" and ip != "::1":
@@ -3086,9 +3116,20 @@ class IranDNSSwitcher(QMainWindow):
                                 doh_cmd = f'netsh dns add encryption server={ip} dohtemplate="{template}" autoupgrade=yes udpfallback=no'
                             else:
                                 doh_cmd = f"netsh dns add encryption server={ip} autoupgrade=yes udpfallback=yes"
-                            self._netsh(doh_cmd, log_it=False)
+                            if self._netsh(doh_cmd, log_it=False).returncode != 0:
+                                doh_failed = True
 
-                # 4. Flush the DNS cache
+                # 4. Verify what the system really has now
+                missing_v4 = self._missing_dns("ipv4", interface_name, [primary_ipv4, secondary_ipv4])
+                missing_v6 = []
+                if is_ipv6_enabled:
+                    expected_v6 = [primary_ipv6, secondary_ipv6] if primary_ipv6 else ["::1"]
+                    missing_v6 = self._missing_dns("ipv6", interface_name, expected_v6)
+                if missing_v4 or (missing_v6 and not primary_ipv4):
+                    self._report_dns_failure(", ".join(missing_v4 + missing_v6))
+                    return
+
+                # 5. Flush the DNS cache
                 self._netsh("ipconfig /flushdns")
 
                 self.ui(self.set_status,
@@ -3099,13 +3140,17 @@ class IranDNSSwitcher(QMainWindow):
                     name=dns_name, interface=interface_name, ip=primary_ipv4 or "Auto (DHCP)")
                 if secondary_ipv4:
                     success_message += f", {secondary_ipv4}"
-                if is_ipv6_enabled and primary_ipv6:
+                if missing_v6:
+                    success_message += self.tr("\n⚠️ IPv6 settings were not applied")
+                elif is_ipv6_enabled and primary_ipv6:
                     success_message += f"\nIPv6: {primary_ipv6}"
                     if secondary_ipv6:
                         success_message += f", {secondary_ipv6}"
                 elif is_ipv6_enabled and not primary_ipv6:
                     success_message += self.tr("\n(IPv6 Blocked to prevent DNS Leak)")
-                if doh_enabled:
+                if doh_failed:
+                    success_message += self.tr("\n\n⚠️ DoH could not be enabled")
+                elif doh_enabled:
                     success_message += self.tr("\n\n🔒 DoH Enforced (Encrypted Connection)")
                 self.ui(self.msg_success, self.tr("Success"), success_message)
 
