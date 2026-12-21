@@ -74,6 +74,8 @@ TRANSLATIONS = {
         "If enabled without custom IPv6 servers, it blocks IPv6 traffic to prevent your real ISP DNS from leaking.": "اگر فعال باشد و آی‌پی نسخه ۶ وارد نکرده باشید، ترافیک IPv6 را مسدود می‌کند تا از نشت دی ان اس اصلی اینترنت شما جلوگیری شود.",
         "4. Network Selection:": "۴. انتخاب شبکه:",
         "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter using the 'Network Adapter' button on the main page.": "اگر تشخیص خودکار به دلیل روشن بودن VPN و... کار نکرد، کارت شبکه خود (وای‌فای یا لن) را به صورت دستی از دکمه 'کارت شبکه' در صفحه اصلی انتخاب کنید.",
+        "Always Run as Administrator": "همیشه با دسترسی ادمین اجرا شود",
+        "Ask for administrator rights every time the app starts": "هر بار اجرای برنامه، دسترسی ادمین درخواست می‌شود",
         "Run on Windows Startup": "اجرا هنگام روشن شدن ویندوز",
         "Minimize to System Tray": "کوچک کردن در System Tray",
         "Enable IPv6 Support": "فعال‌سازی پشتیبانی IPv6",
@@ -1227,7 +1229,7 @@ class TextShim:
 # =============================================================================
 # ---------------------------------------------------------------- in-app guide
 HELP_HTML = {
-"Persian": """<h3>۱. شروع کار</h3><ul><li>برنامه پرتابل است و نصب نمی‌خواهد.</li><li>برنامه هنگام اجرا خودش دسترسی ادمین می‌خواهد؛ در پنجره ویندوز «Yes» را بزنید.</li><li>از دکمه کارت شبکه (با آیکن Wi-Fi) در بالای صفحه DNS، شبکه را ببینید. حالت خودکار معمولاً کافی است؛ اگر درست تشخیص نداد (مثلاً با VPN روشن)، Wi-Fi یا Ethernet را دستی انتخاب کنید.</li></ul>
+"Persian": """<h3>۱. شروع کار</h3><ul><li>برنامه پرتابل است و نصب نمی‌خواهد.</li><li>تغییر DNS به دسترسی ادمین نیاز دارد. برای درخواست خودکار آن در هر اجرا، در تنظیمات «همیشه با دسترسی ادمین اجرا شود» را روشن کنید.</li><li>از دکمه کارت شبکه (با آیکن Wi-Fi) در بالای صفحه DNS، شبکه را ببینید. حالت خودکار معمولاً کافی است؛ اگر درست تشخیص نداد (مثلاً با VPN روشن)، Wi-Fi یا Ethernet را دستی انتخاب کنید.</li></ul>
 <h3>۲. اتصال به DNS</h3><ul><li>دسته‌ها: <b>ایرانی</b>، <b>خارجی</b> و <b>دلخواه</b>.</li><li>روی کارت هر DNS کلیک کنید تا روی شبکه انتخاب‌شده اعمال شود و کش DNS پاک شود.</li><li>برای بازگشت به تنظیمات خودکار (DHCP) دکمه <b>دی ان اس پیش‌فرض</b> کنار دسته‌بندی‌ها را بزنید.</li></ul>
 <h3>۳. پینگ</h3><ul><li>پینگ روی هر کارت نمایش داده می‌شود و خودکار هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به پینگ پاسخ نداده است. ممکن است قطع باشد، یا فقط پینگ را مسدود کرده باشد.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
 <h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است. فیلدهای IPv6 با دکمه «آدرس‌های IPv6» باز می‌شوند.</li></ul>
@@ -1237,7 +1239,7 @@ HELP_HTML = {
 <h3>۸. نوار کناری</h3><ul><li><b>لاگ:</b> گزارش فعالیت‌ها، با امکان کپی.</li><li><b>بروزرسانی لیست:</b> لیست ایرانی و خارجی را از گیت‌هاب می‌گیرد؛ DNSهای دلخواه شما حفظ می‌شوند.</li><li><b>بررسی بروزرسانی</b> (در تنظیمات): نسخه جدید برنامه را بررسی می‌کند.</li></ul>
 <h3>۹. رفع مشکل</h3><ul><li>اگر DNS تغییر نکرد: برنامه را با ادمین اجرا و کارت شبکه درست را انتخاب کنید، سپس لاگ را ببینید.</li><li>اگر اینترنت قطع شد: <b>دی ان اس پیش‌فرض</b> را بزنید.</li><li>اگر سایتی باز نشد: DNS دیگری امتحان کنید یا از اسکنر استفاده کنید و مرورگر را ببندید و دوباره باز کنید.</li></ul>
 <p>موفق باشید!<br>Mehrshad Asgary</p><p><a href="https://github.com/mehrshadasgary/Iran-DNS-Switcher">github.com/mehrshadasgary/Iran-DNS-Switcher</a></p>""",
-"English": """<h3>1. Getting started</h3><ul><li>The app is portable; no installation is needed.</li><li>The app asks for administrator rights when it starts; choose Yes in the Windows prompt.</li><li>Check the network adapter button (Wi-Fi icon) at the top of the DNS page. Auto-detect usually works; if it picks the wrong one (e.g. with a VPN on), choose Wi-Fi or Ethernet yourself.</li></ul>
+"English": """<h3>1. Getting started</h3><ul><li>The app is portable; no installation is needed.</li><li>Changing DNS needs administrator rights. To be asked at every start, turn on Always Run as Administrator in Settings.</li><li>Check the network adapter button (Wi-Fi icon) at the top of the DNS page. Auto-detect usually works; if it picks the wrong one (e.g. with a VPN on), choose Wi-Fi or Ethernet yourself.</li></ul>
 <h3>2. Connecting to a DNS</h3><ul><li>Categories: <b>Iranian</b>, <b>Foreign</b> and <b>Custom</b>.</li><li>Click a card to apply that DNS to the selected adapter and flush the DNS cache.</li><li>Press <b>Default DNS</b>, next to the category tabs, to return to automatic (DHCP) settings.</li></ul>
 <h3>3. Ping</h3><ul><li>Each card shows its ping, refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the ping. It may be down, or it may just block ping.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
 <h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional. The IPv6 addresses button opens the IPv6 fields.</li></ul>
@@ -1295,6 +1297,7 @@ class IranDNSSwitcher(QMainWindow):
         # --- Settings state (same JSON keys as before) ---
         self.startup_enabled = False
         self.tray_enabled = False
+        self.admin_enabled = False
         self.ipv6_enabled = False
         self.doh_enabled = False
         self.theme = "Dark"
@@ -1798,6 +1801,9 @@ class IranDNSSwitcher(QMainWindow):
         card, v = self._settings_card("General")
         self.sw_startup = switch(lambda: self.startup_enabled, self._on_startup_toggled)
         self.sw_tray = switch(lambda: self.tray_enabled, self._on_tray_toggled)
+        self.sw_admin = switch(lambda: self.admin_enabled, self._on_admin_toggled)
+        v.addWidget(self._setting_row("Always Run as Administrator",
+                                      "Ask for administrator rights every time the app starts", self.sw_admin))
         v.addWidget(self._setting_row("Run on Windows Startup",
                                       "Launch automatically when you sign in to Windows", self.sw_startup))
         v.addWidget(self._setting_row("Minimize to System Tray",
@@ -3236,6 +3242,7 @@ class IranDNSSwitcher(QMainWindow):
                     settings = json.load(f)
                 self.startup_enabled = bool(settings.get("run_on_startup", False))
                 self.tray_enabled = bool(settings.get("minimize_to_tray", False))
+                self.admin_enabled = bool(settings.get("run_as_admin", False))
                 self.ipv6_enabled = bool(settings.get("enable_ipv6", False))
                 self.doh_enabled = bool(settings.get("enable_doh", False))
                 theme = settings.get("theme", "Dark")
@@ -3257,6 +3264,7 @@ class IranDNSSwitcher(QMainWindow):
             settings = {
                 "run_on_startup": self.startup_enabled,
                 "minimize_to_tray": self.tray_enabled,
+                "run_as_admin": self.admin_enabled,
                 "enable_ipv6": self.ipv6_enabled,
                 "enable_doh": self.doh_enabled,
                 "theme": self.theme,
@@ -3286,6 +3294,10 @@ class IranDNSSwitcher(QMainWindow):
 
     def _on_tray_toggled(self, checked):
         self.tray_enabled = checked
+        self.save_settings()
+
+    def _on_admin_toggled(self, checked):
+        self.admin_enabled = checked
         self.save_settings()
 
     def _on_ipv6_toggled(self, checked):
@@ -3791,6 +3803,16 @@ def acquire_single_instance(wait_seconds=0.0):
         time.sleep(0.25)
 
 
+def admin_by_default():
+    """Reads the "Always run as administrator" setting before the window exists."""
+    base = os.getenv("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    try:
+        with open(os.path.join(base, "IranDNSSwitcher", "settings.json"), "r") as f:
+            return bool(json.load(f).get("run_as_admin", False))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def elevate_at_launch():
     """Asks for administrator rights on start. True if an elevated copy was launched."""
     try:
@@ -3829,7 +3851,7 @@ def main():
     # ==========================================
     elevated = "--elevated" in sys.argv
     # If the user declines the UAC prompt, the app still opens without admin rights.
-    if not elevated and elevate_at_launch():
+    if not elevated and admin_by_default() and elevate_at_launch():
         sys.exit(0)
 
     _MUTEX_HANDLE = acquire_single_instance(6.0 if elevated else 0.0)
