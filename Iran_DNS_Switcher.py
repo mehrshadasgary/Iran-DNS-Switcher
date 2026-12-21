@@ -73,7 +73,7 @@ TRANSLATIONS = {
         "3. IPv6 Anti-Leak:": "۳. جلوگیری از نشت IPv6:",
         "If enabled without custom IPv6 servers, it blocks IPv6 traffic to prevent your real ISP DNS from leaking.": "اگر فعال باشد و آی‌پی نسخه ۶ وارد نکرده باشید، ترافیک IPv6 را مسدود می‌کند تا از نشت دی ان اس اصلی اینترنت شما جلوگیری شود.",
         "4. Network Selection:": "۴. انتخاب شبکه:",
-        "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter from the 'Network' menu.": "اگر تشخیص خودکار به دلیل روشن بودن VPN و... کار نکرد، کارت شبکه خود (وای‌فای یا لن) را به صورت دستی از منوی 'شبکه' انتخاب کنید.",
+        "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter using the 'Network Adapter' button on the main page.": "اگر تشخیص خودکار به دلیل روشن بودن VPN و... کار نکرد، کارت شبکه خود (وای‌فای یا لن) را به صورت دستی از دکمه 'کارت شبکه' در صفحه اصلی انتخاب کنید.",
         "Run on Windows Startup": "اجرا هنگام روشن شدن ویندوز",
         "Minimize to System Tray": "کوچک کردن در System Tray",
         "Enable IPv6 Support": "فعال‌سازی پشتیبانی IPv6",
@@ -1479,7 +1479,6 @@ class IranDNSSwitcher(QMainWindow):
 
         self.nav_dns = NavButton("globe", "", checkable=True)
         self.url_scanner_btn = NavButton("search", "")
-        self.network_btn = NavButton("wifi", "")
         self.settings_nav = NavButton("sliders", "", checkable=True)
         group = QButtonGroup(self)
         group.setExclusive(True)
@@ -1487,13 +1486,11 @@ class IranDNSSwitcher(QMainWindow):
         group.addButton(self.settings_nav)
         self.reg_text(self.nav_dns, "DNS")
         self.reg_text(self.url_scanner_btn, "URL Scanner")
-        self.reg_text(self.network_btn, "Network")
         self.reg_text(self.settings_nav, "Settings")
         self.nav_dns.clicked.connect(lambda: self.pages.setCurrentIndex(0))
         self.settings_nav.clicked.connect(lambda: self.pages.setCurrentIndex(1))
         self.url_scanner_btn.clicked.connect(self.show_url_scanner_window)
-        self.network_btn.clicked.connect(lambda: self.toggle_network_menu(self.network_btn))
-        for b in (self.nav_dns, self.url_scanner_btn, self.network_btn, self.settings_nav):
+        for b in (self.nav_dns, self.url_scanner_btn, self.settings_nav):
             sb.addWidget(b)
 
         sb.addStretch(1)
@@ -1695,7 +1692,7 @@ class IranDNSSwitcher(QMainWindow):
         faq = [("1. URL Scanner:", "Enter a blocked website URL. The scanner tests all DNS servers and finds the ones that bypass the block."),
                ("2. DoH (DNS over HTTPS):", "Encrypts your DNS requests. This increases privacy and helps bypass deep packet inspection (DPI). Recommended for Windows 11+."),
                ("3. IPv6 Anti-Leak:", "If enabled without custom IPv6 servers, it blocks IPv6 traffic to prevent your real ISP DNS from leaking."),
-               ("4. Network Selection:", "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter from the 'Network' menu.")]
+               ("4. Network Selection:", "If 'Auto-detect' fails (e.g., due to active VPNs), manually select your Wi-Fi or Ethernet adapter using the 'Network Adapter' button on the main page.")]
         for i, (k, d) in enumerate(faq):
             v.addWidget(self._setting_row(k, d, QWidget(), last=(i == len(faq) - 1)))
         lay.addWidget(card)
@@ -1797,7 +1794,7 @@ class IranDNSSwitcher(QMainWindow):
         if self._loading_ifaces:
             return
         self._loading_ifaces = True
-        anchor = anchor or self.network_btn
+        anchor = anchor or self.adapter_chip
 
         def work():
             interfaces = self.get_all_network_interfaces()
@@ -1827,7 +1824,7 @@ class IranDNSSwitcher(QMainWindow):
                 group.addAction(act)
                 menu.addAction(act)
         menu.aboutToHide.connect(menu.deleteLater)
-        self._popup_beside(menu, anchor, below=(anchor is self.adapter_chip))
+        self._popup_beside(menu, anchor, below=True)
 
     def select_interface_from_menu(self, interface_name):
         self.selected_interface = "auto" if interface_name == "auto" else interface_name
