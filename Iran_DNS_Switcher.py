@@ -2147,6 +2147,8 @@ class IranDNSSwitcher(QMainWindow):
         """Fastest first; timeouts and failed servers go to the end."""
         if self.ping_generation != generation:
             return
+        if any(card.badge.text() == "—" for card in self.active_ping_cards.values()):
+            return                        # keep the last real order
         ordered = sorted(self.active_ping_cards.items(),
                          key=lambda item: (not self._is_favorite(self.current_category, item[0]),
                                            latencies.get(item[0], float("inf"))))
@@ -2439,7 +2441,12 @@ class IranDNSSwitcher(QMainWindow):
         except Exception as e:
             self.log(f"VPN check failed: {e}")
             return
-        if "VPN" in out:
+        if "VPN" not in out:
+            if getattr(self, "_vpn_warned", False):      # clear our own old warning
+                self._vpn_warned = False
+                self.ui(self.set_status, self.tr("Ready to change DNS"), "success")
+        else:
+            self._vpn_warned = True
             self.ui(self.set_status, self.tr("VPN is on: ping results are not reliable. Turn it off to see your real ping."), "warning")
 
     def dns_latency(self, server):
@@ -2476,6 +2483,8 @@ class IranDNSSwitcher(QMainWindow):
                 match = re.search(r"time(?:<|=)(\d+(?:\.\d+)?)\s?ms", output)
                 if match:
                     latency = float(match.group(1))
+                    if latency <= 2:      # answered locally by the VPN: not a real ping
+                        return float("inf"), "—"
                     return latency, f"{int(latency)} ms"
             if "Request timed out" in output or "Destination host unreachable" in output:
                 return float("inf"), "Timeout"
@@ -2523,7 +2532,8 @@ class IranDNSSwitcher(QMainWindow):
         return "ok" if v < 80 else "mid" if v < 200 else "slow"
 
     def _update_all_ping_results_ui(self, results):
-        for category, dns_list in self.dns_servers.items():
+        real = not any(r["display"] == "—" for r in results)
+        for category, dns_list in (self.dns_servers.items() if real else ()):
             self.ping_order[category] = [[r["name"], r["display"]] for r in results if r["name"] in dns_list]
         self._save_ping_order()
         visible = []
