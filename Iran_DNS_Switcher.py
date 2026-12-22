@@ -268,6 +268,8 @@ TRANSLATIONS = {
 # Extra strings used by the redesigned interface
 TRANSLATIONS["Persian"].update({
     "DNS": "دی ان اس",
+    "Could not detect the network adapter automatically. Choose it with the 'Network Adapter' button.":
+        "کارت شبکه خودکار تشخیص داده نشد. آن را از دکمه «کارت شبکه» انتخاب کنید.",
     "Show App": "نمایش برنامه",
     "Exit": "خروج",
     "OK": "تایید",
@@ -1214,7 +1216,6 @@ DEFAULT_DNS_SERVERS = {
         "Begzar 2": ["185.55.224.24", ""],
         "Shelter 2": ["91.92.250.185", "91.92.244.233"],
         "Hamrah Aval": ["208.67.220.200", "208.67.222.222"],
-        "Irancell": ["74.82.42.42", "0.0.0.0"],
         "Rightel": ["91.239.100.100", "89.223.43.71"],
         "NobarCloud": ["78.110.120.220", "78.110.120.200"],
         "DynX": ["193.24.103.1", "193.24.103.2"],
@@ -1233,6 +1234,7 @@ DEFAULT_DNS_SERVERS = {
         "Yandex": ["77.88.8.8", "77.88.8.1", "2a02:6b8::feed:0ff", "2a02:6b8:0:1::feed:0ff"],
         "Cisco": ["208.67.222.222", "208.67.222.20"],
         "Verisign": ["64.6.64.6", "64.6.65.6"],
+        "Hurricane Electric": ["74.82.42.42", ""],
     },
     "Custom": {}
 }
@@ -1247,6 +1249,60 @@ def run_cmd(cmd, timeout=None, encoding="oem", shell=True):
     if flags:
         kwargs["creationflags"] = flags
     return subprocess.run(cmd, **kwargs)
+
+
+def write_json_atomic(path, data, **dump_kwargs):
+    """Writes to a temp file first, then swaps it in, so the old file survives a crash."""
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)), suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, **dump_kwargs)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def clean_dns_lists(iranian, foreign):
+    """Fixes bad entries that may still come from an old cache or the GitHub list."""
+    if iranian.get("Irancell", [""])[0] == "74.82.42.42":      # it is Hurricane Electric
+        del iranian["Irancell"]
+        foreign["Hurricane Electric"] = ["74.82.42.42", ""]
+    for dns_list in (iranian, foreign):
+        for ips in dns_list.values():
+            ips[:] = ["" if ip in ("0.0.0.0", "::") else ip for ip in ips]
+            if len(ips) > 1 and not ips[0]:
+                ips[0], ips[1] = ips[1], ""
+
+
+def run_powershell(script, timeout=15):
+    """Runs a PowerShell script; its output does not depend on the Windows language."""
+    script = "$ErrorActionPreference='Stop';[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + script
+    result = run_cmd(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                     timeout=timeout, encoding="utf-8", shell=False)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or f"PowerShell exit code {result.returncode}")
+    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
+
+
+# Physical adapter (or Hyper-V external switch) that holds the best default route.
+# VPN adapters are virtual, so they are never picked.
+ACTIVE_ADAPTER_SCRIPT = (
+    "$up=@(Get-NetAdapter | Where-Object {$_.Status -eq 'Up' -and ($_.HardwareInterface -or "
+    "$_.InterfaceDescription -like 'Hyper-V Virtual Ethernet*')});"
+    "$routes=@(Get-NetRoute -AddressFamily IPv4 -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | "
+    "Where-Object {$up.ifIndex -contains $_.ifIndex} | Sort-Object {$_.RouteMetric + "
+    "(Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4).InterfaceMetric});"
+    "if($routes.Count){($up | Where-Object {$_.ifIndex -eq $routes[0].ifIndex}).Name}"
+)
+
+
+def parse_interface_table(output):
+    """Adapter names from 'netsh interface ipv4 show interfaces' (index 1 is loopback)."""
+    rows = re.findall(r"^\s*(\d+)\s+\d+\s+\d+\s+.+?\s{2,}(\S.*?)\s*$", output, re.MULTILINE)
+    return sorted((name for index, name in rows if index != "1"), key=str.lower)
 
 
 class TextShim:
@@ -2028,21 +2084,14 @@ class IranDNSSwitcher(QMainWindow):
 
     def get_all_network_interfaces(self):
         self.log("Attempting to get all network interfaces...")
-        interfaces = []
         try:
-            cmd_config = "netsh interface ip show config"
-            config_result = run_cmd(cmd_config, timeout=10)
-            if config_result.returncode == 0 and config_result.stdout:
-                self.log("'netsh interface ip show config' executed successfully.")
-                for config in config_result.stdout.strip().split("\n\n"):
-                    match = re.search(r'Configuration for interface "(.+?)"', config, re.IGNORECASE)
-                    if match:
-                        interfaces.append(match.group(1).strip())
-                self.log(f"Found interfaces: {interfaces}")
-            else:
-                self.log(f"Error executing 'netsh interface ip show config'. Return code: {config_result.returncode}")
-                self.log(f"STDOUT: {config_result.stdout}")
-                self.log(f"STDERR: {config_result.stderr}")
+            # netsh is much faster than PowerShell; only the table rows are read, never the
+            # translated headings. Includes PPPoE / VPN, so they can be chosen by hand.
+            result = run_cmd("netsh interface ipv4 show interfaces", timeout=10)
+            if result.returncode != 0:
+                raise RuntimeError(result.stdout.strip() or result.stderr.strip())
+            interfaces = parse_interface_table(result.stdout)
+            self.log(f"Found interfaces: {interfaces}")
             return interfaces
         except Exception as e:
             self.log(f"An exception occurred in get_all_network_interfaces: {e}")
@@ -2189,8 +2238,7 @@ class IranDNSSwitcher(QMainWindow):
 
     def _save_ping_order(self):
         try:
-            with open(self.ping_order_file, "w", encoding="utf-8") as f:
-                json.dump(self.ping_order, f, ensure_ascii=False, indent=2)
+            write_json_atomic(self.ping_order_file, self.ping_order, ensure_ascii=False, indent=2)
         except OSError as e:
             self.log(f"Could not save ping order: {e}")
 
@@ -2408,6 +2456,7 @@ class IranDNSSwitcher(QMainWindow):
             if new_iranian_dns or new_foreign_dns:
                 self._inject_missing_ipv6(new_iranian_dns, "Iranian")
                 self._inject_missing_ipv6(new_foreign_dns, "Foreign")
+                clean_dns_lists(new_iranian_dns, new_foreign_dns)
                 self.dns_servers["Iranian"] = new_iranian_dns
                 self.dns_servers["Foreign"] = new_foreign_dns
                 self.save_main_dns_list()
@@ -2731,56 +2780,16 @@ class IranDNSSwitcher(QMainWindow):
 
         self.log("Auto-detecting active network interface...")
         try:
-            cmd_route = "route print -4 0.0.0.0"
-            self.log(f"Executing command: {cmd_route}")
-            route_result = run_cmd(cmd_route, timeout=5, encoding="utf-8")
-
-            active_interface_ip = None
-            if route_result.returncode == 0:
-                self.log("'route print' executed successfully.")
-                for line in route_result.stdout.split("\n"):
-                    if line.strip().startswith("0.0.0.0"):
-                        parts = line.strip().split()
-                        if len(parts) >= 4:
-                            active_interface_ip = parts[3]
-                            self.log(f"Found active route IP: {active_interface_ip}")
-                            break
-            else:
-                self.log(f"Error executing 'route print'. Return code: {route_result.returncode}\nSTDOUT: {route_result.stdout}\nSTDERR: {route_result.stderr}")
-
-            if not active_interface_ip:
-                self.log("Could not determine the default route interface.")
-                self.msg_warn(self.tr("Network Error"),
-                              self.tr("Could not determine the default route interface. Please check your internet connection."))
-                return None
-
-            cmd_config = "netsh interface ip show config"
-            self.log(f"Executing command: {cmd_config}")
-            config_result = run_cmd(cmd_config, timeout=10)
-
-            if config_result.returncode == 0 and config_result.stdout:
-                self.log("'netsh show config' executed successfully.")
-                for config in config_result.stdout.strip().split("\n\n"):
-                    if active_interface_ip in config:
-                        match = re.search(r'Configuration for interface "(.+?)"', config, re.IGNORECASE)
-                        if match:
-                            interface_name = match.group(1).strip()
-                            self.log(f"Found active interface name: '{interface_name}' with IP {active_interface_ip}")
-                            return interface_name
-
-            self.log(f"Could not match the active route IP {active_interface_ip} to a network interface.")
-            self.msg_warn("Network Interface", "Could not match the active route to a network interface.")
-            return None
-
-        except subprocess.TimeoutExpired as e:
-            self.log(f"A network command timed out: {e}")
-            self.msg_error(self.tr("Timeout"), self.tr("A network command timed out. Please try again."))
-            return None
+            names = run_powershell(ACTIVE_ADAPTER_SCRIPT)
+            if names:
+                self.log(f"Found active physical interface: '{names[0]}'")
+                return names[0]
+            self.log("No physical adapter with a default route was found.")
         except Exception as e:
-            self.log(f"An unexpected error occurred while detecting the network interface: {e}")
-            self.msg_error(self.tr("Network Interface Error"),
-                           f"An unexpected error occurred while detecting the network interface: {e}")
-            return None
+            self.log(f"An error occurred while detecting the network interface: {e}")
+        self.msg_warn(self.tr("Network Interface Error"), self.tr(
+            "Could not detect the network adapter automatically. Choose it with the 'Network Adapter' button."))
+        return None
 
     def is_valid_ip(self, ip):
         """Checks if the provided string is a valid IPv4 address."""
@@ -2917,8 +2926,7 @@ class IranDNSSwitcher(QMainWindow):
             if not filepath.lower().endswith(".json"):
                 filepath += ".json"
             try:
-                with open(filepath, "w", encoding="utf-8") as f:
-                    json.dump(self.dns_servers["Custom"], f, indent=4)
+                write_json_atomic(filepath, self.dns_servers["Custom"], indent=4)
                 self.log(f"Exported custom DNS to: {filepath}")
                 self.msg_success(self.tr("Export Successful"),
                                  self.tr("Custom DNS successfully exported to:\n{path}").format(path=filepath), parent)
@@ -2982,6 +2990,11 @@ class IranDNSSwitcher(QMainWindow):
             self.msg_error(self.tr("Invalid IP"), self.tr("The secondary IPv6 address '{ip}' is not valid.").format(ip=secondary_ipv6), win)
             return
 
+        for ip in (primary_dns, secondary_dns, primary_ipv6, secondary_ipv6):
+            if ip and ipaddress.ip_address(ip).is_unspecified:     # 0.0.0.0 or ::
+                self.msg_error(self.tr("Invalid IP"), ip, win)
+                return
+
         if not custom_name:
             ip_for_name = primary_dns if primary_dns else primary_ipv6
             custom_name = f"Custom ({ip_for_name})"
@@ -3041,6 +3054,14 @@ class IranDNSSwitcher(QMainWindow):
         if injected_count > 0:
             self.log(f"IPv6 inject: added missing IPv6 to {injected_count} entries in '{category_name}'.")
 
+    def _keep_damaged_file(self, path):
+        backup = f"{path}.damaged-{datetime.now():%Y%m%d-%H%M%S}"
+        try:
+            os.replace(path, backup)
+            self.log(f"Damaged file kept as: {backup}")
+        except OSError as e:
+            self.log(f"Could not back up damaged file {path}: {e}")
+
     def load_main_dns_list(self):
         """Loads the main DNS list from a local file, or uses defaults if not found."""
         self.log("Loading main DNS list...")
@@ -3053,6 +3074,7 @@ class IranDNSSwitcher(QMainWindow):
                         self.dns_servers["Foreign"] = loaded_dns["Foreign"]
                         self._inject_missing_ipv6(self.dns_servers["Iranian"], "Iranian")
                         self._inject_missing_ipv6(self.dns_servers["Foreign"], "Foreign")
+                        clean_dns_lists(self.dns_servers["Iranian"], self.dns_servers["Foreign"])
                         self.log(f"Successfully loaded main DNS list from {self.dns_list_file}")
                         return
             self.log("Main DNS list file not found or invalid. Using default list.")
@@ -3071,11 +3093,16 @@ class IranDNSSwitcher(QMainWindow):
             if os.path.exists(self.save_file):
                 with open(self.save_file, "r") as f:
                     custom_dns = json.load(f)
+                    if not isinstance(custom_dns, dict):
+                        raise ValueError("not a dictionary")
                     self.dns_servers["Custom"] = custom_dns
                     self.log(f"Successfully loaded {len(custom_dns)} custom DNS entries.")
             else:
                 self.log("Custom DNS file does not exist. No entries loaded.")
-        except (json.JSONDecodeError, IOError) as e:
+        except ValueError as e:
+            self.log(f"Custom DNS file is damaged: {e}")
+            self._keep_damaged_file(self.save_file)
+        except OSError as e:
             self.log(f"Could not load custom DNS file: {e}")
 
     def save_main_dns_list(self):
@@ -3084,8 +3111,7 @@ class IranDNSSwitcher(QMainWindow):
         try:
             data_to_save = {"Iranian": self.dns_servers.get("Iranian", {}),
                             "Foreign": self.dns_servers.get("Foreign", {})}
-            with open(self.dns_list_file, "w") as f:
-                json.dump(data_to_save, f, indent=4)
+            write_json_atomic(self.dns_list_file, data_to_save, indent=4)
             self.log("Successfully saved main DNS list.")
         except IOError as e:
             self.log(f"Could not save main DNS list file: {e}")
@@ -3094,8 +3120,7 @@ class IranDNSSwitcher(QMainWindow):
         """Saves custom DNS entries to the save file."""
         self.log("Saving custom DNS entries to file...")
         try:
-            with open(self.save_file, "w") as f:
-                json.dump(self.dns_servers["Custom"], f, indent=4)
+            write_json_atomic(self.save_file, self.dns_servers["Custom"], indent=4)
             self.log(f"Successfully saved {len(self.dns_servers['Custom'])} custom DNS entries.")
         except IOError as e:
             self.log(f"Could not save custom DNS file: {e}")
@@ -3414,6 +3439,11 @@ class IranDNSSwitcher(QMainWindow):
                 self.recent_dns = [n for n in recent if isinstance(n, str)] if isinstance(recent, list) else []
                 favorites = settings.get("favorites", [])
                 self.favorites = [n for n in favorites if isinstance(n, str)] if isinstance(favorites, list) else []
+                if "Irancell" not in self.dns_servers.get("Iranian", {}):
+                    self.favorites = ["Foreign/Hurricane Electric" if n == "Iranian/Irancell" else n
+                                      for n in self.favorites]
+                    recent = ["Hurricane Electric" if n == "Irancell" else n for n in self.recent_dns]
+                    self.recent_dns = recent
                 sites = settings.get("saved_sites", [])
                 self.saved_sites = [n for n in sites if isinstance(n, str)] if isinstance(sites, list) else []
                 self.admin_enabled = bool(settings.get("run_as_admin", False))
@@ -3426,8 +3456,10 @@ class IranDNSSwitcher(QMainWindow):
                 self.log("Settings loaded successfully.")
             else:
                 self.log("Settings file not found, using default settings (False).")
-        except (json.JSONDecodeError, IOError, AttributeError) as e:
+        except (ValueError, OSError, AttributeError) as e:
             self.log(f"Could not load settings file, using defaults: {e}")
+            if not isinstance(e, OSError):
+                self._keep_damaged_file(self.settings_file)
             self.theme = "Dark"
             self.language = "English"
 
@@ -3447,8 +3479,7 @@ class IranDNSSwitcher(QMainWindow):
                 "theme": self.theme,
                 "language": self.language,
             }
-            with open(self.settings_file, "w") as f:
-                json.dump(settings, f, indent=4)
+            write_json_atomic(self.settings_file, settings, indent=4)
             self.log("Settings saved successfully.")
         except IOError as e:
             self.log(f"Could not save settings file: {e}")
