@@ -9,6 +9,7 @@ import ipaddress
 import certifi
 import ssl
 import socket
+import copy
 import ctypes
 import threading
 import subprocess
@@ -324,6 +325,7 @@ TRANSLATIONS["Persian"].update({
     "Version": "نسخه",
     "Name": "نام",
     "Back": "بازگشت",
+    "Edit DNS:": "ویرایش دی ان اس:",
     "VPN is on: ping results are not reliable. Turn it off to see your real ping.":
         "VPN روشن است: نتایج پینگ قابل اعتماد نیست. برای پینگ واقعی آن را خاموش کنید.",
 })
@@ -941,17 +943,16 @@ class DnsCard(QFrame):
         self.star.setFixedSize(26, 26)
         self.set_favorite(favorite)
         self.star.clicked.connect(lambda _=False: self.favorite_clicked.emit())
-        if category.lower() == "custom":      # a visible way to edit / delete
-            more = QPushButton("⋮")
-            more.setCursor(Qt.CursorShape.PointingHandCursor)
-            more.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-            more.setFixedSize(26, 26)
-            more.setStyleSheet(
-                "QPushButton { background: transparent; border: none; border-radius: 13px; padding: 0; "
-                f"font-size: 20px; font-weight: bold; color: {PAL['muted']}; }}"
-                "QPushButton:hover { background: rgba(128,128,128,60); }")
-            more.clicked.connect(lambda _=False: self.context_requested.emit(
-                more.mapToGlobal(QPoint(0, more.height()))))
+        more = QPushButton("⋮")
+        more.setCursor(Qt.CursorShape.PointingHandCursor)
+        more.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        more.setFixedSize(26, 26)
+        more.setStyleSheet(
+            "QPushButton { background: transparent; border: none; border-radius: 13px; padding: 0; "
+            f"font-size: 20px; font-weight: bold; color: {PAL['muted']}; }}"
+            "QPushButton:hover { background: rgba(128,128,128,60); }")
+        more.clicked.connect(lambda _=False: self.context_requested.emit(
+            more.mapToGlobal(QPoint(0, more.height()))))
         root.addLayout(top)
 
         bottom = QHBoxLayout()
@@ -969,8 +970,7 @@ class DnsCard(QFrame):
             bottom.addWidget(chip, 0, Qt.AlignmentFlag.AlignBottom)
         # card actions live in the bottom corner, away from the name and ping
         bottom.addWidget(self.star, 0, Qt.AlignmentFlag.AlignBottom)
-        if category.lower() == "custom":
-            bottom.addWidget(more, 0, Qt.AlignmentFlag.AlignBottom)
+        bottom.addWidget(more, 0, Qt.AlignmentFlag.AlignBottom)
         root.addLayout(bottom)
 
         for w in (self.icon, self.title, self.badge, self.ips):
@@ -1386,7 +1386,7 @@ HELP_HTML = {
 <h3>۲. اتصال به DNS</h3><ul><li>دسته‌ها: <b>ایرانی</b>، <b>خارجی</b> و <b>دلخواه</b>.</li><li>با ستاره (☆) روی هر کارت آن را به علاقه‌مندی‌ها اضافه کنید تا بالای لیست بماند.</li><li>روی کارت هر DNS کلیک کنید تا روی شبکه انتخاب‌شده اعمال شود و کش DNS پاک شود.</li><li>برای بازگشت به تنظیمات خودکار (DHCP) دکمه <b>دی ان اس پیش‌فرض</b> کنار دسته‌بندی‌ها را بزنید.</li></ul>
 <h3>۳. پینگ</h3><ul><li>عدد روی هر کارت، پینگ سرور است (علامت ~ یعنی زمان تقریبی پاسخ DNS) و هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به پینگ پاسخ نداده است.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
 <h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است. فیلدهای IPv6 با دکمه «آدرس‌های IPv6» باز می‌شوند.</li></ul>
-<h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای ویرایش یا حذف، دکمه ⋮ روی کارت دلخواه را بزنید (یا راست‌کلیک کنید).</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
+<h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای ویرایش یا حذف، دکمه ⋮ هر کارت را بزنید. «به‌روزرسانی لیست DNS» لیست ایرانی و خارجی را برمی‌گرداند.</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
 <h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده (یا یک IP برای تست پینگ و پورت) را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ DNSهای موفق به ترتیب کمترین پینگ نمایش داده می‌شوند؛ یکی را انتخاب و وصل شوید. اگر جواب، صفحه فیلترینگ باشد «فیلتر است» نوشته می‌شود.</li><li>با «ذخیره سایت» آدرس‌های پرکاربرد را نگه دارید و با یک کلیک دوباره اسکن کنید؛ برای حذف راست‌کلیک کنید.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
 <h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. با راست‌کلیک می‌توانید سریع DNS را عوض کنید (علاقه‌مندی‌ها، موارد اخیر و پیش‌فرض) یا با Exit کامل خارج شوید.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. اگر رمزنگاری برقرار نشود، ویندوز ممکن است به حالت عادی برگردد.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
 <h3>۸. نوار کناری</h3><ul><li><b>لاگ:</b> گزارش فعالیت‌ها، با امکان کپی.</li><li><b>بروزرسانی لیست:</b> لیست ایرانی و خارجی را از گیت‌هاب می‌گیرد؛ DNSهای دلخواه شما حفظ می‌شوند.</li><li><b>بررسی بروزرسانی</b> (در تنظیمات): نسخه جدید برنامه را بررسی می‌کند.</li></ul>
@@ -1396,7 +1396,7 @@ HELP_HTML = {
 <h3>2. Connecting to a DNS</h3><ul><li>Categories: <b>Iranian</b>, <b>Foreign</b> and <b>Custom</b>.</li><li>Use the star (☆) on a card to mark a favorite, which stays at the top.</li><li>Click a card to apply that DNS to the selected adapter and flush the DNS cache.</li><li>Press <b>Default DNS</b>, next to the category tabs, to return to automatic (DHCP) settings.</li></ul>
 <h3>3. Ping</h3><ul><li>Each card shows the server's ping (~ means an approximate DNS reply time), refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the ping.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
 <h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional. The IPv6 addresses button opens the IPv6 fields.</li></ul>
-<h3>5. Custom DNS and backup</h3><ul><li>Press ⋮ on a custom card (or right-click it) to edit or delete it.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
+<h3>5. Custom DNS and backup</h3><ul><li>Press ⋮ on any card to edit or delete it. Update DNS List restores the Iranian and Foreign lists.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
 <h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website (or an IP to test its ping and ports) and select the categories to test.</li><li>Start the scan, then pick one of the working servers, listed from lowest ping, and connect. A block page answer is reported as Filtered.</li><li>Use Save site to keep the addresses you use often; click one to scan it again, right-click to delete it.</li><li>Results depend on your network and the website at that moment.</li></ul>
 <h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. Right-click the icon to switch quickly (favorites, recent DNS and Default) or to quit with Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. If encryption fails, Windows may fall back to plain DNS.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
 <h3>8. Sidebar</h3><ul><li><b>Log:</b> activity record, which you can copy.</li><li><b>Update DNS List:</b> downloads the Iranian and Foreign lists from GitHub; your custom servers are kept.</li><li><b>Check for Updates</b> (in Settings): looks for a new app version.</li></ul>
@@ -2196,8 +2196,7 @@ class IranDNSSwitcher(QMainWindow):
             card.favorite_clicked.connect(
                 lambda cat=category_name, name=dns_name: self.toggle_favorite(cat, name))
             card.clicked.connect(lambda cat=category_name, name=dns_name: self.change_dns(cat, name))
-            if category_name == "Custom":
-                card.context_requested.connect(lambda pos, name=dns_name: self.show_delete_menu(pos, name))
+            card.context_requested.connect(lambda pos, name=dns_name: self.show_delete_menu(pos, name))
             if dns_name in saved:
                 card.set_ping(saved[dns_name])
             self.active_ping_cards[dns_name] = card
@@ -2315,12 +2314,13 @@ class IranDNSSwitcher(QMainWindow):
             card.set_ping(ping_str)
 
     def show_delete_menu(self, global_pos, dns_name):
-        """Right-click menu on a custom DNS card."""
+        """Right-click menu on a DNS card."""
         menu = styled_menu(self)
+        category = self.current_category
         edit = menu.addAction(svg_icon("edit", PAL["muted"], 16), self.tr("Edit '{name}'").format(name=dns_name))
-        edit.triggered.connect(lambda _=False: self.open_add_custom_dns_window(dns_name))
+        edit.triggered.connect(lambda _=False: self.open_add_custom_dns_window(dns_name, category))
         act = menu.addAction(svg_icon("trash", PAL["error"], 16), self.tr("Delete '{name}'").format(name=dns_name))
-        act.triggered.connect(lambda: self.delete_custom_dns(dns_name))
+        act.triggered.connect(lambda: self.delete_custom_dns(dns_name, category))
         menu.aboutToHide.connect(menu.deleteLater)
         menu.popup(global_pos)
 
@@ -2884,7 +2884,7 @@ class IranDNSSwitcher(QMainWindow):
             return False
 
     # ------------------------------------------------------- custom DNS dialog
-    def open_add_custom_dns_window(self, edit_name=None):
+    def open_add_custom_dns_window(self, edit_name=None, category="Custom"):
         """Opens a window to add a custom DNS and manage backups."""
         # a button's clicked signal passes False here, which means "add"
         edit_name = edit_name if isinstance(edit_name, str) else None
@@ -2910,7 +2910,7 @@ class IranDNSSwitcher(QMainWindow):
         v.setContentsMargins(26, 24, 26, 22)
         v.setSpacing(12)
 
-        head = QLabel(self.tr("Edit Custom DNS:" if edit_name else "Enter Custom DNS Servers:"))
+        head = QLabel(self.tr("Edit DNS:" if edit_name else "Enter Custom DNS Servers:"))
         head.setObjectName("H1")
         head.setWordWrap(True)
         v.addWidget(head)
@@ -2960,7 +2960,7 @@ class IranDNSSwitcher(QMainWindow):
         save_btn.setDefault(True)
         save_btn.clicked.connect(lambda: self.add_custom_dns(
             name_entry.text(), primary_entry.text(), secondary_entry.text(),
-            primary_ipv6_entry.text(), secondary_ipv6_entry.text(), edit_name))
+            primary_ipv6_entry.text(), secondary_ipv6_entry.text(), edit_name, category))
         for e in (name_entry, primary_entry, secondary_entry, primary_ipv6_entry, secondary_ipv6_entry):
             e.returnPressed.connect(save_btn.click)
         v.addSpacing(4)
@@ -2978,7 +2978,7 @@ class IranDNSSwitcher(QMainWindow):
         backup_box.addLayout(actions)
 
         if edit_name:
-            values = (list(self.dns_servers["Custom"].get(edit_name, [])) + [""] * 4)[:4]
+            values = (list(self.dns_servers[category].get(edit_name, [])) + [""] * 4)[:4]
             name_entry.setText(edit_name)
             for entry, value in zip((primary_entry, secondary_entry, primary_ipv6_entry, secondary_ipv6_entry), values):
                 entry.setText(value)
@@ -3040,7 +3040,7 @@ class IranDNSSwitcher(QMainWindow):
                 self.msg_error(self.tr("Import Failed"),
                                self.tr("Failed to import custom DNS. Ensure it's a valid JSON file.\nError: {e}").format(e=e), parent)
 
-    def add_custom_dns(self, custom_name, primary_dns, secondary_dns, primary_ipv6="", secondary_ipv6="", original=None):
+    def add_custom_dns(self, custom_name, primary_dns, secondary_dns, primary_ipv6="", secondary_ipv6="", original=None, category="Custom"):
         """Validates and adds the new custom DNS to the list."""
         win = getattr(self, "add_dns_window", None)
         custom_name = custom_name.strip()
@@ -3074,25 +3074,25 @@ class IranDNSSwitcher(QMainWindow):
             ip_for_name = primary_dns if primary_dns else primary_ipv6
             custom_name = f"Custom ({ip_for_name})"
 
-        if custom_name != original and custom_name in self.dns_servers["Custom"]:
+        if custom_name != original and custom_name in self.dns_servers[category]:
             self.msg_warn(self.tr("DNS Exists"),
                           self.tr("A DNS with the name '{name}' already exists in Custom DNS.").format(name=custom_name), win)
             return
 
         values = [primary_dns, secondary_dns, primary_ipv6, secondary_ipv6]
-        custom = self.dns_servers["Custom"]
+        custom = self.dns_servers[category]
         if original in custom:
             # keep the card's position, favorite star and recent entry after a rename
-            self.dns_servers["Custom"] = {
+            self.dns_servers[category] = {
                 (custom_name if n == original else n): (values if n == original else v)
                 for n, v in custom.items()}
-            self.favorites = [f"Custom/{custom_name}" if k == f"Custom/{original}" else k for k in self.favorites]
+            self.favorites = [f"{category}/{custom_name}" if k == f"{category}/{original}" else k for k in self.favorites]
             self.recent_dns = [custom_name if n == original else n for n in self.recent_dns]
             self.save_settings()
         else:
             custom[custom_name] = values
-        self.save_custom_dns()
-        self.display_dns_for_category("Custom")
+        self._save_dns_category(category)
+        self.display_dns_for_category(category)
         self.log(f"Custom DNS '{custom_name}' added with values: {primary_dns}, {secondary_dns}, {primary_ipv6}, {secondary_ipv6}")
 
         if win is not None:
@@ -3103,17 +3103,17 @@ class IranDNSSwitcher(QMainWindow):
         message = "DNS '{name}' has been updated." if original else "DNS '{name}' has been added to the list."
         self.msg_success(self.tr("Success"), self.tr(message).format(name=custom_name))
 
-    def delete_custom_dns(self, dns_name):
-        """Deletes a custom DNS entry."""
+    def delete_custom_dns(self, dns_name, category="Custom"):
+        """Deletes an entry. "Update DNS List" brings built-in ones back."""
         if self.ask_yes_no(self.tr("Confirm Deletion"),
                            self.tr("Are you sure you want to delete '{name}'?").format(name=dns_name)):
-            if dns_name in self.dns_servers["Custom"]:
-                del self.dns_servers["Custom"][dns_name]
-                if self._is_favorite("Custom", dns_name):
-                    self.favorites.remove(f"Custom/{dns_name}")
+            if dns_name in self.dns_servers[category]:
+                del self.dns_servers[category][dns_name]
+                if self._is_favorite(category, dns_name):
+                    self.favorites.remove(f"{category}/{dns_name}")
                     self.save_settings()
-                self.save_custom_dns()
-                self.display_dns_for_category("Custom")
+                self._save_dns_category(category)
+                self.display_dns_for_category(category)
                 self.log(f"Custom DNS '{dns_name}' has been deleted.")
 
     # ------------------------------------------------------------ DNS file I/O
@@ -3147,20 +3147,24 @@ class IranDNSSwitcher(QMainWindow):
                     if "Iranian" in loaded_dns and "Foreign" in loaded_dns:
                         self.dns_servers["Iranian"] = loaded_dns["Iranian"]
                         self.dns_servers["Foreign"] = loaded_dns["Foreign"]
-                        for name in ("AdGuard", "Cloudflare Family", "CleanBrowsing Family", "DNS.SB"):
-                            self.dns_servers["Foreign"].setdefault(name, self.DEFAULT_DNS_SERVERS["Foreign"][name])
+                        marker = self.dns_list_file + ".added4"
+                        if not os.path.exists(marker):      # once, so deleting them sticks
+                            for name in ("AdGuard", "Cloudflare Family", "CleanBrowsing Family", "DNS.SB"):
+                                self.dns_servers["Foreign"].setdefault(name, self.DEFAULT_DNS_SERVERS["Foreign"][name])
+                            self.save_main_dns_list()
+                            open(marker, "w").close()
                         self._inject_missing_ipv6(self.dns_servers["Iranian"], "Iranian")
                         self._inject_missing_ipv6(self.dns_servers["Foreign"], "Foreign")
                         clean_dns_lists(self.dns_servers["Iranian"], self.dns_servers["Foreign"])
                         self.log(f"Successfully loaded main DNS list from {self.dns_list_file}")
                         return
             self.log("Main DNS list file not found or invalid. Using default list.")
-            self.dns_servers["Iranian"] = self.DEFAULT_DNS_SERVERS["Iranian"]
-            self.dns_servers["Foreign"] = self.DEFAULT_DNS_SERVERS["Foreign"]
+            self.dns_servers["Iranian"] = copy.deepcopy(self.DEFAULT_DNS_SERVERS["Iranian"])
+            self.dns_servers["Foreign"] = copy.deepcopy(self.DEFAULT_DNS_SERVERS["Foreign"])
         except (json.JSONDecodeError, IOError) as e:
             self.log(f"Could not load main DNS file, using defaults: {e}")
-            self.dns_servers["Iranian"] = self.DEFAULT_DNS_SERVERS["Iranian"]
-            self.dns_servers["Foreign"] = self.DEFAULT_DNS_SERVERS["Foreign"]
+            self.dns_servers["Iranian"] = copy.deepcopy(self.DEFAULT_DNS_SERVERS["Iranian"])
+            self.dns_servers["Foreign"] = copy.deepcopy(self.DEFAULT_DNS_SERVERS["Foreign"])
 
     def load_custom_dns(self):
         """Loads custom DNS entries from the save file."""
@@ -3181,6 +3185,12 @@ class IranDNSSwitcher(QMainWindow):
             self._keep_damaged_file(self.save_file)
         except OSError as e:
             self.log(f"Could not load custom DNS file: {e}")
+
+    def _save_dns_category(self, category):
+        if category == "Custom":
+            self.save_custom_dns()
+        else:
+            self.save_main_dns_list()
 
     def save_main_dns_list(self):
         """Saves the current Iranian and Foreign DNS lists to a local file."""
