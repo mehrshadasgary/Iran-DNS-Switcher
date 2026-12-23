@@ -315,7 +315,7 @@ TRANSLATIONS["Persian"].update({
     "Loading...": "در حال بارگذاری...",
     "Network Adapter": "کارت شبکه",
     "Launch automatically when you sign in to Windows": "اجرای خودکار برنامه هنگام ورود به ویندوز",
-    "Keep running in the system tray when the window is closed": "با بستن پنجره، برنامه در System Tray در حال اجرا می‌ماند",
+    "Stay in the system tray; closing or minimizing hides the window there": "آیکون برنامه کنار ساعت می‌ماند و با بستن یا کوچک کردن، پنجره به آنجا می‌رود",
     "Select the categories to scan": "دسته‌هایی که باید اسکن شوند را انتخاب کنید",
     "No custom DNS yet": "هنوز دی ان اس دلخواهی اضافه نشده است",
     "Add your own DNS servers and switch to them with one click.": "دی ان اس‌های خودتان را اضافه کنید و با یک کلیک به آن‌ها متصل شوید.",
@@ -1645,8 +1645,20 @@ class IranDNSSwitcher(QMainWindow):
     def showEvent(self, e):
         super().showEvent(e)
         apply_titlebar_theme(self)
-        if self.tray is not None and self.tray.isVisible():
+        if self.tray is not None and not self.tray_enabled and self.tray.isVisible():
             self.tray.hide()                      # window is back (e.g. restored by a second launch)
+
+    def changeEvent(self, e):
+        super().changeEvent(e)
+        # with the tray option on, minimizing also goes to the tray
+        if (e.type() == e.Type.WindowStateChange and self.isMinimized() and self.tray_enabled
+                and self.tray is not None and QSystemTrayIcon.isSystemTrayAvailable()):
+            QTimer.singleShot(0, self.hide_window_to_tray)
+
+    def _sync_tray_icon(self):
+        """The icon stays next to the clock for as long as the option is on."""
+        if self.tray is not None:
+            self.tray.setVisible(self.tray_enabled and QSystemTrayIcon.isSystemTrayAvailable())
 
     # ------------------------------------------------------------------------ UI
     def setup_ui(self):
@@ -1967,7 +1979,7 @@ class IranDNSSwitcher(QMainWindow):
         v.addWidget(self._setting_row("Run on Windows Startup",
                                       "Launch automatically when you sign in to Windows", self.sw_startup))
         v.addWidget(self._setting_row("Minimize to System Tray",
-                                      "Keep running in the system tray when the window is closed",
+                                      "Stay in the system tray; closing or minimizing hides the window there",
                                       self.sw_tray, last=True))
         lay.addWidget(card)
 
@@ -3656,6 +3668,7 @@ class IranDNSSwitcher(QMainWindow):
         self.sw_startup.set_checked_silent(is_in_registry)
         self.save_settings()
         self.log(f"Startup (from registry): {'Enabled' if is_in_registry else 'Disabled'}")
+        self._sync_tray_icon()
         self.log(f"Minimize to Tray (from file): {'Enabled' if self.tray_enabled else 'Disabled'}")
         self.update_ui_texts()
 
@@ -3666,6 +3679,7 @@ class IranDNSSwitcher(QMainWindow):
 
     def _on_tray_toggled(self, checked):
         self.tray_enabled = checked
+        self._sync_tray_icon()
         self.save_settings()
 
     def _on_admin_toggled(self, checked):
@@ -3760,6 +3774,7 @@ class IranDNSSwitcher(QMainWindow):
         self.tray.activated.connect(
             lambda reason: self.show_window_from_tray()
             if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick) else None)
+        self._sync_tray_icon()
 
     TRAY_DNS_COUNT = 5
 
@@ -3809,9 +3824,10 @@ class IranDNSSwitcher(QMainWindow):
         self.log("Window hidden to system tray.")
 
     def show_window_from_tray(self):
-        """Shows the main window and hides the tray icon."""
+        """Shows the main window; the icon stays while the tray option is on."""
         self.log("Showing window from tray.")
-        self.tray.hide()
+        if not self.tray_enabled:
+            self.tray.hide()
         self.showNormal()
         self.raise_()
         self.activateWindow()
