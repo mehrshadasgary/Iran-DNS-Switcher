@@ -27,6 +27,8 @@ try:
 except ImportError:          # non-Windows (the app itself is Windows-only)
     winreg = None
 
+import smart_dns
+import updater
 from PyQt6.QtCore import (
     Qt, QObject, QTimer, QSize, QPoint, QRectF, QByteArray, QPropertyAnimation,
     QEasingCurve, QParallelAnimationGroup, pyqtSignal, pyqtProperty
@@ -268,6 +270,35 @@ TRANSLATIONS = {
 # Extra strings used by the redesigned interface
 TRANSLATIONS["Persian"].update({
     "DNS": "دی ان اس",
+    "A new version is ready": "نسخه‌ی جدید آماده است",
+    "What's new": "تازه‌های این نسخه",
+    "No release notes.": "توضیحی ثبت نشده است.",
+    "Later": "بعداً",
+    "Update now": "به‌روزرسانی",
+    "Open download page": "رفتن به صفحه‌ی دانلود",
+    "Downloading… {percent}%": "در حال دانلود… {percent}٪",
+    "Try again": "تلاش دوباره",
+    "A DNS change is running. Try again in a moment.": "تغییر DNS در حال انجام است. کمی بعد دوباره تلاش کنید.",
+    "General DNS (all other sites)": "دی ان اس عمومی (بقیه‌ی سایت‌ها)",
+    "Default (no change)": "پیش‌فرض (بدون تغییر)",
+    "Search name or address": "جستجوی نام یا آدرس",
+    "Give special sites their own DNS. Everything else uses one general DNS.": "برای سایت‌های خاص DNS جدا بگذارید. بقیه از یک DNS عمومی استفاده می‌کنند.",
+    "Special sites": "سایت‌های خاص",
+    "Site address, e.g. spotify.com": "آدرس سایت، مثلاً spotify.com",
+    "All other sites use": "بقیه‌ی سایت‌ها از این DNS",
+    "All DNS servers…": "همه‌ی DNSها…",
+    "No special sites yet. Add one above.": "هنوز سایتی اضافه نشده. از بالا اضافه کنید.",
+    "Enter a site address like spotify.com": "آدرس سایت را مثل spotify.com وارد کنید",
+    "Smart DNS": "دی ان اس هوشمند",
+    "Add": "افزودن",
+    "Remove": "حذف",
+    "Turn on": "روشن کردن",
+    "Turn off": "خاموش کردن",
+    "Smart mode is on": "حالت هوشمند روشن است",
+    "Smart mode is off": "حالت هوشمند خاموش است",
+    "Turn off 'Secure DNS' in your browser. A VPN may ignore these rules.": "گزینه Secure DNS مرورگر را خاموش کنید. VPN ممکن است این قانون‌ها را نادیده بگیرد.",
+    "Run the program as administrator first.": "ابتدا برنامه را با دسترسی ادمین اجرا کنید.",
+    "Turn off Smart DNS first.": "ابتدا دی ان اس هوشمند را خاموش کنید.",
     "Could not detect the network adapter automatically. Choose it with the 'Network Adapter' button.":
         "کارت شبکه خودکار تشخیص داده نشد. آن را از دکمه «کارت شبکه» انتخاب کنید.",
     "Show App": "نمایش برنامه",
@@ -275,7 +306,6 @@ TRANSLATIONS["Persian"].update({
     "OK": "تایید",
     "Yes": "بله",
     "No": "خیر",
-    "Cancel": "انصراف",
     "General": "عمومی",
     "Connection": "اتصال",
     "Appearance": "ظاهر برنامه",
@@ -1364,7 +1394,7 @@ class IranDNSSwitcher(QMainWindow):
         self._status = ("", "muted")
 
         # --- Version and GitHub Info for Update Check ---
-        self.current_version = "v2.7"
+        self.current_version = "v2.6"
         self.github_repo = "mehrshadasgary/Iran-DNS-Switcher"
 
         # --- Translations ---
@@ -1379,6 +1409,7 @@ class IranDNSSwitcher(QMainWindow):
         self.save_file = os.path.join(app_folder, "custom_dns.json")
         self.dns_list_file = os.path.join(app_folder, "dns_list.json")
         self.settings_file = os.path.join(app_folder, "settings.json")
+        self.smart = smart_dns.SmartMode(app_folder, run_powershell, write_json_atomic, self.log)
         self.ping_order_file = os.path.join(app_folder, "ping_order.json")
         self.ping_order = {}              # {category: [[name, last ping], ...]}
         try:
@@ -1731,7 +1762,11 @@ class IranDNSSwitcher(QMainWindow):
         self.nav_dns.clicked.connect(lambda: self.show_main(0))
         self.settings_nav.clicked.connect(lambda: self.show_main(1))
         self.url_scanner_btn.clicked.connect(self.show_url_scanner_window)
-        for b in (self.nav_dns, self.url_scanner_btn, self.settings_nav):
+        self.smart_btn = NavButton("globe", "", checkable=True)
+        group.addButton(self.smart_btn)
+        self.reg_text(self.smart_btn, "Smart DNS")
+        self.smart_btn.clicked.connect(self.show_smart_page)
+        for b in (self.nav_dns, self.url_scanner_btn, self.smart_btn, self.settings_nav):
             sb.addWidget(b)
 
         sb.addStretch(1)
@@ -2260,6 +2295,16 @@ class IranDNSSwitcher(QMainWindow):
         menu.popup(global_pos)
 
     # ------------------------------------------------------------------ Log / help
+    def show_smart_page(self):
+        page = getattr(self, "smart_page", None)
+        try:
+            if page is not None and page.page.isVisible():
+                return
+        except RuntimeError:
+            pass
+        self.smart_page = smart_dns.SmartPage(self)
+        self.smart_page.show(self.smart_btn)
+
     def show_log_window(self):
         win = getattr(self, "log_window", None)
         if win is not None:
@@ -2370,7 +2415,6 @@ class IranDNSSwitcher(QMainWindow):
             response.raise_for_status()
             data = response.json()
             latest_version = data.get("tag_name")
-            release_url = data.get("html_url")
             self.log(f"Found latest version: {latest_version}. Current version: {self.current_version}")
 
             try:
@@ -2380,7 +2424,7 @@ class IranDNSSwitcher(QMainWindow):
 
             if latest_version and newer:
                 self.log("New update is available.")
-                self.ui(self._prompt_update, latest_version, release_url)
+                self.ui(self._prompt_update, data)
             else:
                 self.log("Application is up to date.")
                 if manual:
@@ -2394,13 +2438,14 @@ class IranDNSSwitcher(QMainWindow):
             if manual:
                 self.ui(self._notify_update_error, str(e))
 
-    def _prompt_update(self, latest_version, release_url):
+    def _prompt_update(self, release):
         self.set_status(self.tr("New update is available."), "warning")
-        message = self.tr(
-            "A new version ({latest_version}) is available!\n\nYou are currently using version {current_version}.\n\nWould you like to go to the download page?"
-        ).format(latest_version=latest_version, current_version=self.current_version)
-        if self.ask_yes_no(self.tr("Update Available"), message):
-            self.open_link(release_url)
+        page = getattr(self, "update_page", None)
+        if page is not None and page.busy:
+            page.show()
+            return
+        self.update_page = updater.UpdatePage(self, release)
+        self.update_page.show()
 
     def _notify_up_to_date(self):
         self.set_status(self.tr("Application is up to date."), "success")
@@ -3143,6 +3188,10 @@ class IranDNSSwitcher(QMainWindow):
                 self._quit_app()
             return
 
+        if self.smart.active:
+            self.msg_warn(self.tr("Smart DNS"), self.tr("Turn off Smart DNS first."))
+            return
+
         if self._busy:
             self.log("A DNS change is already in progress; ignoring the new request.")
             return
@@ -3420,8 +3469,15 @@ class IranDNSSwitcher(QMainWindow):
                 self.log("Exit cancelled by user.")
                 event.ignore()
 
+    def stop_smart_mode(self):
+        try:
+            self.smart.disable()
+        except Exception as e:      # the watchdog and the startup task try again
+            self.log(f"Smart mode restore failed: {e}")
+
     def _quit_app(self):
         self._force_quit = True
+        self.stop_smart_mode()
         if self.tray is not None:
             self.tray.hide()
         QApplication.instance().quit()
@@ -4267,7 +4323,7 @@ def main():
     if not elevated and admin_by_default() and elevate_at_launch():
         sys.exit(0)
 
-    _MUTEX_HANDLE = acquire_single_instance(6.0 if elevated else 0.0)
+    _MUTEX_HANDLE = acquire_single_instance(20.0 if "--updated" in sys.argv else 6.0 if elevated else 0.0)
     if _MUTEX_HANDLE is None:
         hwnd = ctypes.windll.user32.FindWindowW(None, APP_TITLE)
         if hwnd:
@@ -4279,9 +4335,13 @@ def main():
             "Iran DNS Switcher is already open!\n\nPlease check if it is minimized or running in the System Tray (near the Windows clock).")
         sys.exit(0)
 
+    updater.cleanup()
     window = IranDNSSwitcher()
     window.show()
+    if window.is_admin():      # undo smart mode left over from a crash
+        threading.Thread(target=window.stop_smart_mode, daemon=True).start()
     code = app.exec()
+    window.stop_smart_mode()
     window.log("Application closing.")
     sys.exit(code)
 
