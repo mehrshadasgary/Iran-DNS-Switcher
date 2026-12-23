@@ -1270,6 +1270,17 @@ DEFAULT_DNS_SERVERS = {
 }
 
 
+def clean_ip(text, version):
+    """Returns the normalised address, "" if empty; raises ValueError for anything else."""
+    text = str(text or "").strip()
+    if not text:
+        return ""
+    address = ipaddress.ip_address(text)
+    if address.version != version or "%" in text:     # a zone id can carry any text
+        raise ValueError(repr(text))
+    return str(address)
+
+
 def run_cmd(cmd, timeout=None, encoding="oem", shell=True):
     """subprocess.run wrapper: captures output and never flashes a console window."""
     kwargs = dict(shell=shell, capture_output=True, text=True, encoding=encoding, errors="ignore")
@@ -3248,6 +3259,15 @@ class IranDNSSwitcher(QMainWindow):
             secondary_ipv6 = dns_servers_list[3] if len(dns_servers_list) > 3 else ""
             is_ipv6_enabled = self.ipv6_enabled
             doh_enabled = self.doh_enabled
+
+            # Security: these values end up in admin shell commands, so only real IPs may pass
+            if primary_ipv4 != "auto":
+                try:
+                    primary_ipv4, secondary_ipv4 = (clean_ip(x, 4) for x in (primary_ipv4, secondary_ipv4))
+                    primary_ipv6, secondary_ipv6 = (clean_ip(x, 6) for x in (primary_ipv6, secondary_ipv6))
+                except ValueError as e:
+                    self._report_dns_failure(f"Invalid DNS address: {e}")
+                    return
 
             if primary_ipv4 == "auto":
                 # Clear IPv4 static and set DHCP
