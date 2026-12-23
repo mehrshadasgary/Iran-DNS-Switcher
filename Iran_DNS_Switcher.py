@@ -320,7 +320,7 @@ TRANSLATIONS["Persian"].update({
     "Add your own DNS servers and switch to them with one click.": "دی ان اس‌های خودتان را اضافه کنید و با یک کلیک به آن‌ها متصل شوید.",
     "Fastest": "سریع‌ترین",
     "Click a card to apply that DNS": "برای اعمال هر دی ان اس روی کارت آن کلیک کنید",
-    "Right-click a custom DNS to delete it": "برای حذف دی ان اس دلخواه روی آن راست‌کلیک کنید",
+    "Use ⋮ on a custom card to edit or delete it": "برای ویرایش یا حذف، دکمه ⋮ روی کارت دلخواه را بزنید",
     "Version": "نسخه",
     "Name": "نام",
     "Back": "بازگشت",
@@ -397,6 +397,7 @@ ICON_PATHS = {
     "zap": '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>',
     "eye": '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+    "edit": '<path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/>',
     "trash": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     "copy": '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>',
     "check": '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -941,6 +942,18 @@ class DnsCard(QFrame):
         self.set_favorite(favorite)
         self.star.clicked.connect(lambda _=False: self.favorite_clicked.emit())
         top.addWidget(self.star)
+        if category.lower() == "custom":      # a visible way to edit / delete
+            more = QPushButton("⋮")
+            more.setCursor(Qt.CursorShape.PointingHandCursor)
+            more.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            more.setFixedSize(26, 26)
+            more.setStyleSheet(
+                "QPushButton { background: transparent; border: none; border-radius: 13px; padding: 0; "
+                f"font-size: 20px; font-weight: bold; color: {PAL['muted']}; }}"
+                "QPushButton:hover { background: rgba(128,128,128,60); }")
+            more.clicked.connect(lambda _=False: self.context_requested.emit(
+                more.mapToGlobal(QPoint(0, more.height()))))
+            top.addWidget(more)
         root.addLayout(top)
 
         bottom = QHBoxLayout()
@@ -1371,7 +1384,7 @@ HELP_HTML = {
 <h3>۲. اتصال به DNS</h3><ul><li>دسته‌ها: <b>ایرانی</b>، <b>خارجی</b> و <b>دلخواه</b>.</li><li>با ستاره (☆) روی هر کارت آن را به علاقه‌مندی‌ها اضافه کنید تا بالای لیست بماند.</li><li>روی کارت هر DNS کلیک کنید تا روی شبکه انتخاب‌شده اعمال شود و کش DNS پاک شود.</li><li>برای بازگشت به تنظیمات خودکار (DHCP) دکمه <b>دی ان اس پیش‌فرض</b> کنار دسته‌بندی‌ها را بزنید.</li></ul>
 <h3>۳. پینگ</h3><ul><li>عدد روی هر کارت، پینگ سرور است (علامت ~ یعنی زمان تقریبی پاسخ DNS) و هر ۶۰ ثانیه تازه می‌شود.</li><li><b>Timeout</b> یعنی سرور به پینگ پاسخ نداده است.</li><li>با VPN روشن، نتیجه پینگ قابل اعتماد نیست.</li></ul>
 <h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است. فیلدهای IPv6 با دکمه «آدرس‌های IPv6» باز می‌شوند.</li></ul>
-<h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای ویرایش یا حذف، روی کارت دلخواه راست‌کلیک کنید.</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
+<h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای ویرایش یا حذف، دکمه ⋮ روی کارت دلخواه را بزنید (یا راست‌کلیک کنید).</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
 <h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده (یا یک IP برای تست پینگ و پورت) را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ DNSهای موفق به ترتیب کمترین پینگ نمایش داده می‌شوند؛ یکی را انتخاب و وصل شوید. اگر جواب، صفحه فیلترینگ باشد «فیلتر است» نوشته می‌شود.</li><li>با «ذخیره سایت» آدرس‌های پرکاربرد را نگه دارید و با یک کلیک دوباره اسکن کنید؛ برای حذف راست‌کلیک کنید.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
 <h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. با راست‌کلیک می‌توانید سریع DNS را عوض کنید (علاقه‌مندی‌ها، موارد اخیر و پیش‌فرض) یا با Exit کامل خارج شوید.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. اگر رمزنگاری برقرار نشود، ویندوز ممکن است به حالت عادی برگردد.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
 <h3>۸. نوار کناری</h3><ul><li><b>لاگ:</b> گزارش فعالیت‌ها، با امکان کپی.</li><li><b>بروزرسانی لیست:</b> لیست ایرانی و خارجی را از گیت‌هاب می‌گیرد؛ DNSهای دلخواه شما حفظ می‌شوند.</li><li><b>بررسی بروزرسانی</b> (در تنظیمات): نسخه جدید برنامه را بررسی می‌کند.</li></ul>
@@ -1381,7 +1394,7 @@ HELP_HTML = {
 <h3>2. Connecting to a DNS</h3><ul><li>Categories: <b>Iranian</b>, <b>Foreign</b> and <b>Custom</b>.</li><li>Use the star (☆) on a card to mark a favorite, which stays at the top.</li><li>Click a card to apply that DNS to the selected adapter and flush the DNS cache.</li><li>Press <b>Default DNS</b>, next to the category tabs, to return to automatic (DHCP) settings.</li></ul>
 <h3>3. Ping</h3><ul><li>Each card shows the server's ping (~ means an approximate DNS reply time), refreshed every 60 seconds.</li><li><b>Timeout</b> means the server did not answer the ping.</li><li>Ping results are not reliable while a VPN is on.</li></ul>
 <h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional. The IPv6 addresses button opens the IPv6 fields.</li></ul>
-<h3>5. Custom DNS and backup</h3><ul><li>Right-click a custom card to edit or delete it.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
+<h3>5. Custom DNS and backup</h3><ul><li>Press ⋮ on a custom card (or right-click it) to edit or delete it.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
 <h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website (or an IP to test its ping and ports) and select the categories to test.</li><li>Start the scan, then pick one of the working servers, listed from lowest ping, and connect. A block page answer is reported as Filtered.</li><li>Use Save site to keep the addresses you use often; click one to scan it again, right-click to delete it.</li><li>Results depend on your network and the website at that moment.</li></ul>
 <h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. Right-click the icon to switch quickly (favorites, recent DNS and Default) or to quit with Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. If encryption fails, Windows may fall back to plain DNS.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
 <h3>8. Sidebar</h3><ul><li><b>Log:</b> activity record, which you can copy.</li><li><b>Update DNS List:</b> downloads the Iranian and Foreign lists from GitHub; your custom servers are kept.</li><li><b>Check for Updates</b> (in Settings): looks for a new app version.</li></ul>
@@ -2302,7 +2315,7 @@ class IranDNSSwitcher(QMainWindow):
     def show_delete_menu(self, global_pos, dns_name):
         """Right-click menu on a custom DNS card."""
         menu = styled_menu(self)
-        edit = menu.addAction(self.tr("Edit '{name}'").format(name=dns_name))
+        edit = menu.addAction(svg_icon("edit", PAL["muted"], 16), self.tr("Edit '{name}'").format(name=dns_name))
         edit.triggered.connect(lambda _=False: self.open_add_custom_dns_window(dns_name))
         act = menu.addAction(svg_icon("trash", PAL["error"], 16), self.tr("Delete '{name}'").format(name=dns_name))
         act.triggered.connect(lambda: self.delete_custom_dns(dns_name))
