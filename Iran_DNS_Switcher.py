@@ -1,4 +1,4 @@
-# Iran DNS Switcher  v2.7  -  PyQt6 redesign
+# Iran DNS Switcher  v2.7
 
 # --- Imports ---
 import sys
@@ -326,8 +326,8 @@ TRANSLATIONS["Persian"].update({
     "Name": "نام",
     "Back": "بازگشت",
     "Edit DNS:": "ویرایش دی ان اس:",
-    "VPN is on: ping results are not reliable. Turn it off to see your real ping.":
-        "VPN روشن است: نتایج پینگ قابل اعتماد نیست. برای پینگ واقعی آن را خاموش کنید.",
+    "VPN is on: run as administrator to see your real ping.":
+        "VPN روشن است: برای دیدن پینگ واقعی برنامه را با دسترسی ادمین اجرا کنید.",
 })
 
 # =============================================================================
@@ -914,7 +914,6 @@ class DnsCard(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumHeight(98)
-        self.setToolTip(name)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(14, 12, 14, 12)
@@ -1424,7 +1423,7 @@ class IranDNSSwitcher(QMainWindow):
         self._status = ("", "muted")
 
         # --- Version and GitHub Info for Update Check ---
-        self.current_version = "v2.6"
+        self.current_version = "v2.7"
         self.github_repo = "mehrshadasgary/Iran-DNS-Switcher"
 
         # --- Translations ---
@@ -2260,7 +2259,7 @@ class IranDNSSwitcher(QMainWindow):
         """Fastest first; timeouts and failed servers go to the end."""
         if self.ping_generation != generation:
             return
-        if any(card.badge.text() == "—" for card in self.active_ping_cards.values()):
+        if all(card.badge.text() == "—" for card in self.active_ping_cards.values()):
             return                        # keep the last real order
         ordered = sorted(self.active_ping_cards.items(),
                          key=lambda item: (not self._is_favorite(self.current_category, item[0]),
@@ -2558,7 +2557,7 @@ class IranDNSSwitcher(QMainWindow):
         """Tells the user when traffic goes through a VPN (call from a worker thread)."""
         if sys.platform != "win32":
             return
-        script = ("$i=(Find-NetRoute -RemoteIPAddress '8.8.8.8')[0].InterfaceIndex;"
+        script = ("$i=(Find-NetRoute -RemoteIPAddress '192.0.2.1')[0].InterfaceIndex;"
                   "if((Get-NetAdapter -Physical).ifIndex -notcontains $i){'VPN'}")
         try:
             out = run_cmd(["powershell", "-NoProfile", "-Command", script], timeout=8, shell=False).stdout
@@ -2570,8 +2569,10 @@ class IranDNSSwitcher(QMainWindow):
                 self._vpn_warned = False
                 self.ui(self.set_status, self.tr("Ready to change DNS"), "success")
         else:
+            if ctypes.windll.shell32.IsUserAnAdmin():
+                return                    # pings already go outside the VPN
             self._vpn_warned = True
-            self.ui(self.set_status, self.tr("VPN is on: ping results are not reliable. Turn it off to see your real ping."), "warning")
+            self.ui(self.set_status, self.tr("VPN is on: run as administrator to see your real ping."), "warning")
 
     def dns_latency(self, server):
         """Times a real DNS query. Works even when the server blocks ICMP ping."""
@@ -2586,27 +2587,83 @@ class IranDNSSwitcher(QMainWindow):
         latency = (time.perf_counter() - start) * 1000
         return latency, f"{max(1, round(latency))} ms"
 
+    # ---- ping outside the VPN with a short-lived host route (needs administrator)
+    _route_lock = threading.Lock()
+    _route_users = {}                     # ip -> number of pings using our route
+    _vpn_cache = (0.0, None)              # (time, (gateway, if_index, current_dns) or None)
+
+    def _vpn_info(self):
+        """Call while holding _route_lock."""
+        stamp, info = self._vpn_cache
+        if time.time() - stamp < 10:
+            return info
+        script = ("$p=(Get-NetAdapter -Physical | Where-Object Status -eq 'Up').ifIndex;"
+                  "$i=(Find-NetRoute -RemoteIPAddress '192.0.2.1')[0].InterfaceIndex;"
+                  "if($p -notcontains $i){"
+                  "$r=Get-NetRoute -DestinationPrefix '0.0.0.0/0' | Where-Object {$p -contains $_.ifIndex} |"
+                  " Sort-Object RouteMetric | Select-Object -First 1;"
+                  "\"$($r.NextHop) $($r.ifIndex)\";"
+                  "(Get-DnsClientServerAddress -AddressFamily IPv4).ServerAddresses}")
+        info = None
+        try:
+            lines = run_cmd(["powershell", "-NoProfile", "-Command", script],
+                            timeout=8, shell=False).stdout.split("\n")
+            gateway, index = lines[0].split()
+            info = (clean_ip(gateway, 4), str(int(index)), {l.strip() for l in lines[1:]})
+        except Exception:
+            pass                          # no VPN, or it could not be checked
+        self._vpn_cache = (time.time(), info)
+        return info
+
     def ping_dns_server(self, ip_address):
+        routed = False
+        if sys.platform == "win32" and ":" not in ip_address and ctypes.windll.shell32.IsUserAnAdmin():
+            try:
+                target = clean_ip(ip_address, 4)
+                with self._route_lock:
+                    info = self._vpn_info()
+                    # never move the DNS server in use outside the VPN: lookups would leak
+                    if info and target not in info[2]:
+                        if not self._route_users.get(target):
+                            r = run_cmd(["route", "add", target, "mask", "255.255.255.255", info[0],
+                                         "metric", "1", "if", info[1]], timeout=5, shell=False)
+                            routed = r.returncode == 0 and not r.stderr.strip()
+                        else:
+                            routed = True
+                        if routed:
+                            self._route_users[target] = self._route_users.get(target, 0) + 1
+            except Exception as e:
+                self.log(f"Could not add a temporary route for {ip_address}: {e}")
+        try:
+            return self._ping_once(ip_address)
+        finally:
+            if routed:
+                with self._route_lock:
+                    self._route_users[target] -= 1
+                    if not self._route_users[target]:
+                        run_cmd(["route", "delete", target, "mask", "255.255.255.255"], timeout=5, shell=False)
+
+    def _ping_once(self, ip_address):
         if sys.platform == "win32":
             ping_exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "ping.exe")
-            command = [ping_exe, "-n", "1", "-w", "1000", ip_address]
+            command = [ping_exe, "-n", "2", "-w", "1000", ip_address]
         else:
-            command = ["ping", "-c", "1", "-W", "1", ip_address]
+            command = ["ping", "-c", "2", "-W", "1", ip_address]
         try:
             startupinfo = None
             if sys.platform == "win32":
                 startupinfo = subprocess.STARTUPINFO()
                 startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
                 startupinfo.wShowWindow = subprocess.SW_HIDE
-            kwargs = dict(capture_output=True, text=True, errors="ignore", timeout=2, startupinfo=startupinfo)
+            kwargs = dict(capture_output=True, text=True, errors="ignore", timeout=5, startupinfo=startupinfo)
             if sys.platform == "win32":
                 kwargs["encoding"] = "oem"
             result = subprocess.run(command, **kwargs)
             output = result.stdout
             if result.returncode == 0:
-                match = re.search(r"time(?:<|=)(\d+(?:\.\d+)?)\s?ms", output)
-                if match:
-                    latency = float(match.group(1))
+                times = re.findall(r"time(?:<|=)(\d+(?:\.\d+)?)\s?ms", output)
+                if times:
+                    latency = min(map(float, times))
                     if latency <= 2:      # answered locally by the VPN: not a real ping
                         return float("inf"), "—"
                     return latency, f"{int(latency)} ms"
@@ -2656,7 +2713,7 @@ class IranDNSSwitcher(QMainWindow):
         return "ok" if v < 80 else "mid" if v < 200 else "slow"
 
     def _update_all_ping_results_ui(self, results):
-        real = not any(r["display"] == "—" for r in results)
+        real = not all(r["display"] == "—" for r in results)
         for category, dns_list in (self.dns_servers.items() if real else ()):
             self.ping_order[category] = [[r["name"], r["display"]] for r in results if r["name"] in dns_list]
         self._save_ping_order()
