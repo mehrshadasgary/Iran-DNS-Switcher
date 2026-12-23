@@ -1265,6 +1265,10 @@ DEFAULT_DNS_SERVERS = {
         "Cisco": ["208.67.222.222", "208.67.222.20"],
         "Verisign": ["64.6.64.6", "64.6.65.6"],
         "Hurricane Electric": ["74.82.42.42", ""],
+        "AdGuard": ["94.140.14.14", "94.140.15.15", "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff"],
+        "Cloudflare Family": ["1.1.1.3", "1.0.0.3", "2606:4700:4700::1113", "2606:4700:4700::1003"],
+        "CleanBrowsing Family": ["185.228.168.168", "185.228.169.168", "2a0d:2a00:1::", "2a0d:2a00:2::"],
+        "DNS.SB": ["185.222.222.222", "45.11.45.11"],
     },
     "Custom": {}
 }
@@ -3128,6 +3132,8 @@ class IranDNSSwitcher(QMainWindow):
                     if "Iranian" in loaded_dns and "Foreign" in loaded_dns:
                         self.dns_servers["Iranian"] = loaded_dns["Iranian"]
                         self.dns_servers["Foreign"] = loaded_dns["Foreign"]
+                        for name in ("AdGuard", "Cloudflare Family", "CleanBrowsing Family", "DNS.SB"):
+                            self.dns_servers["Foreign"].setdefault(name, self.DEFAULT_DNS_SERVERS["Foreign"][name])
                         self._inject_missing_ipv6(self.dns_servers["Iranian"], "Iranian")
                         self._inject_missing_ipv6(self.dns_servers["Foreign"], "Foreign")
                         clean_dns_lists(self.dns_servers["Iranian"], self.dns_servers["Foreign"])
