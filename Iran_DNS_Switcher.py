@@ -938,10 +938,9 @@ class DnsCard(QFrame):
         self.star = QPushButton()
         self.star.setFocusPolicy(Qt.FocusPolicy.TabFocus)   # a mouse click must not move focus
         self.star.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.star.setFixedSize(22, 22)
+        self.star.setFixedSize(26, 26)
         self.set_favorite(favorite)
         self.star.clicked.connect(lambda _=False: self.favorite_clicked.emit())
-        top.addWidget(self.star)
         if category.lower() == "custom":      # a visible way to edit / delete
             more = QPushButton("⋮")
             more.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -953,7 +952,6 @@ class DnsCard(QFrame):
                 "QPushButton:hover { background: rgba(128,128,128,60); }")
             more.clicked.connect(lambda _=False: self.context_requested.emit(
                 more.mapToGlobal(QPoint(0, more.height()))))
-            top.addWidget(more)
         root.addLayout(top)
 
         bottom = QHBoxLayout()
@@ -969,6 +967,10 @@ class DnsCard(QFrame):
             chip.setObjectName("V6Chip")
             chip.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             bottom.addWidget(chip, 0, Qt.AlignmentFlag.AlignBottom)
+        # card actions live in the bottom corner, away from the name and ping
+        bottom.addWidget(self.star, 0, Qt.AlignmentFlag.AlignBottom)
+        if category.lower() == "custom":
+            bottom.addWidget(more, 0, Qt.AlignmentFlag.AlignBottom)
         root.addLayout(bottom)
 
         for w in (self.icon, self.title, self.badge, self.ips):
