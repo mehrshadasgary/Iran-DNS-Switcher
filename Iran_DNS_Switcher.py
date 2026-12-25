@@ -2495,8 +2495,7 @@ class IranDNSSwitcher(QMainWindow):
         self.set_status(self.tr("New update is available."), "warning")
         page = getattr(self, "update_page", None)
         if page is not None and page.busy:
-            page.show()
-            return
+            return                            # its page is open and downloading
         self.update_page = updater.UpdatePage(self, release)
         self.update_page.show()
 

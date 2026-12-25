@@ -6,6 +6,12 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QHBoxLayout, QLabel, QProgressBar, QTextBrowser, QVBoxLayout
 
 ASSET = "Iran_DNS_Switcher.exe"
+# a cancelled download may still be waiting on the network: never let two write the same file
+_DOWNLOAD_LOCK = threading.Lock()
+
+
+class Cancelled(Exception):
+    pass
 
 
 def clean_notes(body):
@@ -76,6 +82,7 @@ class UpdatePage:
         self.app, self.release = app, release
         self.asset = pick_asset(release, app.github_repo)
         self.busy = False
+        self.cancelled = threading.Event()
         ui = sys.modules[type(app).__module__]
         t = app.tr
         self.page = ui.AppPage(app)
@@ -135,6 +142,12 @@ class UpdatePage:
             button.setFixedHeight(42)
             buttons.addWidget(button)
         box.addLayout(buttons)
+        # "Later", "Back" or opening another page all end up here
+        self.page.finished.connect(self.cancel)
+
+    def cancel(self):
+        self.cancelled.set()
+        self.busy = False
 
     def show(self):
         self.page.show()
@@ -170,19 +183,29 @@ class UpdatePage:
         exe, last = sys.executable, [-1]
 
         def report(percent):
+            if self.cancelled.is_set():
+                raise Cancelled      # download() removes the partial file
             if percent != last[0]:
                 last[0] = percent
                 self.on_ui(self.progress, percent)
 
         try:
-            download(self.asset, exe + ".new", report)
+            with _DOWNLOAD_LOCK:
+                report(0)
+                download(self.asset, exe + ".new", report)
             self.app.ui(self.finish, exe)
+        except Cancelled:
+            self.app.log("Update cancelled.")
         except Exception as e:
+            if self.cancelled.is_set():
+                return
             self.busy = False
             self.app.log(f"Update failed: {e}")
             self.on_ui(self.failed, str(e))
 
     def finish(self, exe):
+        if self.cancelled.is_set():      # closed after the download had already ended
+            return
         try:
             if self.app._busy:
                 raise RuntimeError(self.app.tr("A DNS change is running. Try again in a moment."))
