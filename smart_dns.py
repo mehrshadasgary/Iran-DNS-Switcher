@@ -1,6 +1,11 @@
 """Smart mode: a small local DNS forwarder with a different upstream DNS per site."""
 import base64, ipaddress, json, os, re, socket, socketserver, subprocess, sys, threading
 
+try:
+    import winreg
+except ImportError:          # non-Windows
+    winreg = None
+
 from PyQt6.QtCore import QPoint, Qt
 from PyQt6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                              QPushButton, QScrollArea, QVBoxLayout, QWidget)
@@ -145,6 +150,23 @@ def encoded(script):
     return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
 
 
+def dhcp_dns(guid):
+    """DNS that the current network hands out. Windows keeps it even while a static DNS is set."""
+    path = r"SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces" + "\\" + guid
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+            value = winreg.QueryValueEx(key, "DhcpNameServer")[0]
+        addresses = [ipaddress.ip_address(ip) for ip in re.split(r"[,\s]+", value) if ip]
+    except (AttributeError, OSError, ValueError, TypeError):
+        return []
+    return [str(a) for a in addresses if not (a.is_loopback or a.is_unspecified)]
+
+
+def flush_dns():
+    subprocess.run(["ipconfig", "/flushdns"], capture_output=True,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
 class SmartMode:
     def __init__(self, folder, powershell, write_json, log):
         self.config_file = os.path.join(folder, "smart_dns.json")
@@ -153,6 +175,7 @@ class SmartMode:
         self.proxy = self.watchdog = None
         self.system = []        # the DNS the PC used before smart mode
         self.lock = threading.Lock()
+        self.unfollow = threading.Event()     # stops watching the network's DNS
 
     @property
     def active(self):
@@ -225,6 +248,10 @@ class SmartMode:
                     "Set-DnsClientServerAddress -InterfaceIndex $i -ServerAddresses @('127.0.0.1','::1');"
                     "Clear-DnsClientCache", timeout=30)
                 self.proxy, self.system = proxy, system
+                if not old:           # DNS came from DHCP, so it differs from network to network
+                    self.unfollow = threading.Event()
+                    threading.Thread(target=self._follow_network, args=(lines[0], self.unfollow),
+                                     daemon=True).start()
                 self.log(f"Smart mode is on for '{adapter}'.")
             except Exception:
                 try:
@@ -233,6 +260,27 @@ class SmartMode:
                 finally:
                     proxy.stop()
                 raise
+
+    def _follow_network(self, guid, stop, interval=3):
+        while not stop.wait(interval):
+            try:
+                self.refresh_system(guid, stop)
+            except Exception as e:
+                self.log(f"Smart mode: could not follow the network change: {e}")
+
+    def refresh_system(self, guid, stop):
+        """Switches to the DNS of the network the PC is on now."""
+        system = dhcp_dns(guid)
+        with self.lock:
+            # nothing offered (disconnected) keeps the last servers
+            if stop.is_set() or not self.active or not system or system == self.system:
+                return
+            following = self.proxy.default is self.system     # not a general DNS the user chose
+            self.system = system
+            if following:
+                self.proxy.default = system
+        flush_dns()
+        self.log(f"Smart mode: network DNS is now {', '.join(system)}")
 
     def _stop_watchdog(self):
         if self.watchdog:
@@ -244,6 +292,7 @@ class SmartMode:
         with self.lock:
             self.recover()
             if self.active:
+                self.unfollow.set()
                 self._stop_watchdog()
                 self.proxy.stop()
                 self.proxy = None
@@ -290,9 +339,7 @@ def apply_live(smart, config, choices):
         return
     default, smart.proxy.rules = resolved_config(config, choices)
     smart.proxy.default = default or smart.system
-    threading.Thread(target=lambda: subprocess.run(
-        ["ipconfig", "/flushdns"], capture_output=True,
-        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)), daemon=True).start()
+    threading.Thread(target=flush_dns, daemon=True).start()
 
 
 def dns_changed(app, old_key, new_key):

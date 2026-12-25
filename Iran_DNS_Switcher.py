@@ -2227,7 +2227,7 @@ class IranDNSSwitcher(QMainWindow):
             self.active_ping_cards[dns_name] = card
             cards.append(card)
         self.dns_grid.set_items(cards)
-        threading.Thread(target=self._run_live_pings, args=(dns_list, current_gen), daemon=True).start()
+        threading.Thread(target=self._run_live_pings, args=(dict(dns_list), current_gen), daemon=True).start()
 
     def _build_empty_state(self, category_name):
         box = QFrame()
@@ -3460,6 +3460,10 @@ class IranDNSSwitcher(QMainWindow):
                     else:
                         self.log("Anti-Leak: pointing IPv6 DNS to ::1")
                         self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" static ::1')
+                else:
+                    # an earlier choice (or ::1) would otherwise stay in use next to the new DNS
+                    self._netsh(f'netsh interface ipv6 delete dnsserver "{interface_name}" all', log_it=False)
+                    self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" source=dhcp')
 
                 # 3. DoH Handling
                 doh_failed = False
