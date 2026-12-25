@@ -271,6 +271,11 @@ TRANSLATIONS = {
 # Extra strings used by the redesigned interface
 TRANSLATIONS["Persian"].update({
     "DNS": "دی ان اس",
+    "\n\n⚠️ No DoH address is known for this DNS, so it is not encrypted": "\n\n⚠️ آدرس DoH این دی ان اس مشخص نیست، پس رمزنگاری نمی‌شود",
+    "\n\n⚠️ DoH is set for only some of these addresses: {ips}": "\n\n⚠️ DoH فقط برای بعضی از این آدرس‌ها تنظیم شد: {ips}",
+    "\n\n🔒 DoH is set, without unencrypted fallback": "\n\n🔒 DoH تنظیم شد (بدون بازگشت به حالت رمزنشده)",
+    "🔒 Windows is set to use DoH for the marked servers\n": "🔒 ویندوز برای سرورهای علامت‌دار روی DoH تنظیم شده است\n",
+    "It may fall back to unencrypted DNS.\n": "ممکن است به دی ان اس رمزنشده برگردد.\n",
     "not active": "غیرفعال",
     "Smart DNS rules for these sites were removed:\n{sites}": "قانون‌های دی ان اس هوشمند این سایت‌ها حذف شد:\n{sites}",
     "Invalid entries skipped: {count}": "تعداد موارد نامعتبر که نادیده گرفته شد: {count}",
@@ -1360,6 +1365,33 @@ def run_powershell(script, timeout=15):
     return [line.strip() for line in result.stdout.splitlines() if line.strip()]
 
 
+# DoH servers Windows ships with: they are only switched back off, never removed
+WINDOWS_DOH = {"8.8.8.8", "8.8.4.4", "1.1.1.1", "1.0.0.1", "9.9.9.9", "149.112.112.112",
+               "2001:4860:4860::8888", "2001:4860:4860::8844", "2606:4700:4700::1111",
+               "2606:4700:4700::1001", "2620:fe::fe", "2620:fe::9"}
+
+
+def doh_enable_script(ips):
+    """Encrypted only for these addresses. They must all be keys of KNOWN_DOH."""
+    return "".join(
+        f"$c=if(Get-DnsClientDohServerAddress -ServerAddress '{ip}' -ErrorAction SilentlyContinue)"
+        "{'Set-DnsClientDohServerAddress'}else{'Add-DnsClientDohServerAddress'};"
+        f"& $c -ServerAddress '{ip}' -DohTemplate '{KNOWN_DOH[ip]}' -AutoUpgrade $true "
+        "-AllowFallbackToUdp $false | Out-Null;" for ip in ips)
+
+
+def doh_release_script():
+    """Undoes the entries that look exactly like ours (our template, encrypted only)."""
+    script = ""
+    for ip, template in KNOWN_DOH.items():
+        undo = (f"Set-DnsClientDohServerAddress -ServerAddress '{ip}' -AutoUpgrade $false | Out-Null"
+                if ip in WINDOWS_DOH else f"Remove-DnsClientDohServerAddress -ServerAddress '{ip}'")
+        script += (f"$e=Get-DnsClientDohServerAddress -ServerAddress '{ip}' -ErrorAction SilentlyContinue;"
+                   f"if($e -and $e.AutoUpgrade -and -not $e.AllowFallbackToUdp -and $e.DohTemplate -eq '{template}')"
+                   "{" + undo + "};")
+    return script + "exit 0"
+
+
 # Physical adapter (or Hyper-V external switch) that holds the best default route.
 # VPN adapters are virtual, so they are never picked.
 ACTIVE_ADAPTER_SCRIPT = (
@@ -1401,7 +1433,7 @@ HELP_HTML = {
 <h3>۴. دکمه‌های بالای صفحه (بالای کارت‌ها)</h3><ul><li><b>نمایش دی ان اس فعلی:</b> نام و آدرس DNS تنظیم‌شده روی سیستم.</li><li><b>پینگ دی ان اس فعلی:</b> پینگ لحظه‌ای همان DNS.</li><li><b>پینگ تمام دی ان اس ها:</b> همه را تست و بر اساس سرعت مرتب می‌کند و می‌توانید به سریع‌ترین وصل شوید.</li><li><b>افزودن دی ان اس دلخواه:</b> نام و دست‌کم یک آدرس اصلی (IPv4 یا IPv6) لازم است؛ آدرس دوم اختیاری است. فیلدهای IPv6 با دکمه «آدرس‌های IPv6» باز می‌شوند.</li></ul>
 <h3>۵. DNS دلخواه و پشتیبان</h3><ul><li>برای ویرایش یا حذف، دکمه ⋮ هر کارت را بزنید. «به‌روزرسانی لیست DNS» لیست ایرانی و خارجی را برمی‌گرداند.</li><li>در پنجره افزودن، بخش «پشتیبان‌گیری» را باز کنید؛ با <b>خروجی JSON</b> از لیست خود پشتیبان بگیرید و با <b>ورودی JSON</b> آن را برگردانید.</li></ul>
 <h3>۶. اسکنر آدرس (URL)</h3><ul><li>از نوار کناری «اسکنر آدرس (URL)» را باز کنید، آدرس سایت تحریم‌شده (یا یک IP برای تست پینگ و پورت) را وارد کنید و دسته‌های مورد نظر را انتخاب کنید.</li><li>اسکن را شروع کنید؛ DNSهای موفق به ترتیب کمترین پینگ نمایش داده می‌شوند؛ یکی را انتخاب و وصل شوید. اگر جواب، صفحه فیلترینگ باشد «فیلتر است» نوشته می‌شود.</li><li>با «ذخیره سایت» آدرس‌های پرکاربرد را نگه دارید و با یک کلیک دوباره اسکن کنید؛ برای حذف راست‌کلیک کنید.</li><li>نتیجه به شبکه و وضعیت سایت در همان لحظه بستگی دارد.</li></ul>
-<h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. با راست‌کلیک می‌توانید سریع DNS را عوض کنید (علاقه‌مندی‌ها، موارد اخیر و پیش‌فرض) یا با Exit کامل خارج شوید.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. اگر رمزنگاری برقرار نشود، ویندوز ممکن است به حالت عادی برگردد.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
+<h3>۷. تنظیمات</h3><ul><li><b>اجرا هنگام روشن شدن ویندوز:</b> برنامه با ورود به ویندوز اجرا می‌شود (ممکن است تأیید ادمین بخواهد).</li><li><b>سینی سیستم (Tray):</b> با بستن پنجره، برنامه کنار ساعت می‌ماند. با راست‌کلیک می‌توانید سریع DNS را عوض کنید (علاقه‌مندی‌ها، موارد اخیر و پیش‌فرض) یا با Exit کامل خارج شوید.</li><li><b>IPv6:</b> آدرس IPv6 سرویس را هم تنظیم می‌کند. اگر سرویس IPv6 نداشته باشد، IPv6 DNS مسدود می‌شود تا DNS اینترنت‌دهنده نشت نکند.</li><li><b>DoH (ویندوز ۱۱ به بالا):</b> درخواست‌های DNS را رمزنگاری می‌کند. فقط برای سرویس‌هایی کار می‌کند که آدرس DoH آن‌ها مشخص است و بازگشت به حالت رمزنشده ندارد؛ اگر سایتی باز نشد، DoH را خاموش کنید.</li><li>پس از تغییر IPv6 یا DoH، دوباره روی DNS کلیک کنید تا اعمال شود.</li><li><b>ظاهر و زبان:</b> تم تیره یا روشن، زبان فارسی یا انگلیسی.</li></ul>
 <h3>۸. نوار کناری</h3><ul><li><b>لاگ:</b> گزارش فعالیت‌ها، با امکان کپی.</li><li><b>بروزرسانی لیست:</b> لیست ایرانی و خارجی را از گیت‌هاب می‌گیرد؛ DNSهای دلخواه شما حفظ می‌شوند.</li><li><b>بررسی بروزرسانی</b> (در تنظیمات): نسخه جدید برنامه را بررسی می‌کند.</li></ul>
 <h3>۹. رفع مشکل</h3><ul><li>اگر DNS تغییر نکرد: برنامه را با ادمین اجرا و کارت شبکه درست را انتخاب کنید، سپس لاگ را ببینید.</li><li>اگر اینترنت قطع شد: <b>دی ان اس پیش‌فرض</b> را بزنید.</li><li>اگر سایتی باز نشد: DNS دیگری امتحان کنید یا از اسکنر استفاده کنید و مرورگر را ببندید و دوباره باز کنید.</li></ul>
 <p>موفق باشید!<br>Mehrshad Asgary</p><p><a href="https://github.com/mehrshadasgary/Iran-DNS-Switcher">github.com/mehrshadasgary/Iran-DNS-Switcher</a></p>""",
@@ -1411,7 +1443,7 @@ HELP_HTML = {
 <h3>4. Top buttons (above the cards)</h3><ul><li><b>Show Current DNS:</b> the name and addresses of the DNS currently set on your system.</li><li><b>Ping Current DNS:</b> a live ping of that DNS.</li><li><b>Ping All DNS:</b> tests all servers, sorts them by speed and lets you connect to the fastest.</li><li><b>Add Custom DNS:</b> a name and at least one primary address (IPv4 or IPv6) are required; secondary addresses are optional. The IPv6 addresses button opens the IPv6 fields.</li></ul>
 <h3>5. Custom DNS and backup</h3><ul><li>Press ⋮ on any card to edit or delete it. Update DNS List restores the Iranian and Foreign lists.</li><li>In the add window, open Backup & Restore and use <b>Export JSON</b> to back up your list and <b>Import JSON</b> to restore it.</li></ul>
 <h3>6. URL Scanner</h3><ul><li>Open URL Scanner from the sidebar, enter the address of a restricted website (or an IP to test its ping and ports) and select the categories to test.</li><li>Start the scan, then pick one of the working servers, listed from lowest ping, and connect. A block page answer is reported as Filtered.</li><li>Use Save site to keep the addresses you use often; click one to scan it again, right-click to delete it.</li><li>Results depend on your network and the website at that moment.</li></ul>
-<h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. Right-click the icon to switch quickly (favorites, recent DNS and Default) or to quit with Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. If encryption fails, Windows may fall back to plain DNS.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
+<h3>7. Settings</h3><ul><li><b>Run on Windows Startup:</b> starts the app when you sign in (may ask for admin approval).</li><li><b>Minimize to System Tray:</b> closing the window keeps the app in the tray. Right-click the icon to switch quickly (favorites, recent DNS and Default) or to quit with Exit.</li><li><b>IPv6:</b> also sets the service's IPv6 servers. If it has none, IPv6 DNS is blocked so your provider's DNS does not leak.</li><li><b>DoH (Windows 11+):</b> encrypts DNS requests. It works only for services with a known DoH address, and there is no unencrypted fallback: if a site stops opening, turn DoH off.</li><li>After changing IPv6 or DoH, click your DNS again to apply it.</li><li><b>Appearance and language:</b> Dark or Light theme, English or Persian.</li></ul>
 <h3>8. Sidebar</h3><ul><li><b>Log:</b> activity record, which you can copy.</li><li><b>Update DNS List:</b> downloads the Iranian and Foreign lists from GitHub; your custom servers are kept.</li><li><b>Check for Updates</b> (in Settings): looks for a new app version.</li></ul>
 <h3>9. Troubleshooting</h3><ul><li>DNS not changing: run as administrator, choose the correct adapter, then check the Log.</li><li>No internet: press <b>Default DNS</b>.</li><li>A site will not open: try another DNS or the scanner, then restart your browser.</li></ul>
 <p>Good luck!<br>Mehrshad Asgary</p><p><a href="https://github.com/mehrshadasgary/Iran-DNS-Switcher">github.com/mehrshadasgary/Iran-DNS-Switcher</a></p>""",
@@ -1470,6 +1502,7 @@ class IranDNSSwitcher(QMainWindow):
         self.saved_sites = []
         self.ipv6_enabled = False
         self.doh_enabled = False
+        self.doh_applied = False          # this app has DoH entries in Windows
         self.theme = "Dark"
         self.language = "English"
         self.selected_interface = "auto"
@@ -3397,6 +3430,33 @@ class IranDNSSwitcher(QMainWindow):
         present = {norm(line.split()[-1]) for line in output.splitlines() if line.split()}
         return [ip for ip in expected if ip and norm(ip) not in present]
 
+    def _enable_doh(self, ips):
+        """Turns DoH on where a DoH address is known; returns the note for the success message."""
+        known = [ip for ip in ips if ip in self.KNOWN_DOH]
+        if not known:
+            return self.tr("\n\n⚠️ No DoH address is known for this DNS, so it is not encrypted")
+        self.doh_applied = True               # remembered first, so a partial failure is undone later
+        self.ui(self.save_settings)
+        try:
+            run_powershell(doh_enable_script(known), timeout=60)
+        except Exception as e:
+            self.log(f"DoH failed: {e}")
+            return self.tr("\n\n⚠️ DoH could not be enabled")
+        if len(known) < len(ips):
+            return self.tr("\n\n⚠️ DoH is set for only some of these addresses: {ips}", ips=", ".join(known))
+        return self.tr("\n\n🔒 DoH is set, without unencrypted fallback")
+
+    def _release_doh(self):
+        if not self.doh_applied:
+            return
+        try:
+            run_powershell(doh_release_script(), timeout=90)
+        except Exception as e:                # tried again at the next DNS change
+            self.log(f"Could not turn DoH off: {e}")
+            return
+        self.doh_applied = False
+        self.ui(self.save_settings)
+
     def _report_dns_failure(self, detail):
         self.log(f"DNS change failed: {detail}")
         self.ui(self.set_status, self.tr("✗ DNS was not changed"), "error")
@@ -3434,6 +3494,7 @@ class IranDNSSwitcher(QMainWindow):
                 # Clear IPv6 static and set DHCP
                 self._netsh(f'netsh interface ipv6 delete dnsserver "{interface_name}" all')
                 self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" source=dhcp')
+                self._release_doh()
 
                 self.ui(self.set_status,
                         self.tr("✓ DNS for '{interface}' set to Default (DHCP)").format(interface=interface_name), "success")
@@ -3465,20 +3526,6 @@ class IranDNSSwitcher(QMainWindow):
                     self._netsh(f'netsh interface ipv6 delete dnsserver "{interface_name}" all', log_it=False)
                     self._netsh(f'netsh interface ipv6 set dns name="{interface_name}" source=dhcp')
 
-                # 3. DoH Handling
-                doh_failed = False
-                if doh_enabled:
-                    for ip in [primary_ipv4, secondary_ipv4, primary_ipv6, secondary_ipv6]:
-                        if ip and ip != "auto" and ip != "::1":
-                            self._netsh(f"netsh dns delete encryption server={ip}", log_it=False)
-                            template = self.KNOWN_DOH.get(ip)
-                            if template:
-                                doh_cmd = f'netsh dns add encryption server={ip} dohtemplate="{template}" autoupgrade=yes udpfallback=no'
-                            else:
-                                doh_cmd = f"netsh dns add encryption server={ip} autoupgrade=yes udpfallback=yes"
-                            if self._netsh(doh_cmd, log_it=False).returncode != 0:
-                                doh_failed = True
-
                 # 4. Verify what the system really has now
                 missing_v4 = self._missing_dns("ipv4", interface_name, [primary_ipv4, secondary_ipv4])
                 missing_v6 = []
@@ -3489,7 +3536,16 @@ class IranDNSSwitcher(QMainWindow):
                     self._report_dns_failure(", ".join(missing_v4 + missing_v6))
                     return
 
-                # 5. Flush the DNS cache
+                # 5. DoH for the addresses that are now in use
+                doh_note = ""
+                if doh_enabled:
+                    used = [primary_ipv4, secondary_ipv4]
+                    if is_ipv6_enabled:
+                        used += [primary_ipv6, secondary_ipv6]
+                    doh_note = self._enable_doh([ip for ip in used if ip])
+                else:
+                    self._release_doh()
+
                 self._netsh("ipconfig /flushdns")
 
                 self.ui(self.set_status,
@@ -3508,10 +3564,7 @@ class IranDNSSwitcher(QMainWindow):
                         success_message += f", {secondary_ipv6}"
                 elif is_ipv6_enabled and not primary_ipv6:
                     success_message += self.tr("\n(IPv6 Blocked to prevent DNS Leak)")
-                if doh_failed:
-                    success_message += self.tr("\n\n⚠️ DoH could not be enabled")
-                elif doh_enabled:
-                    success_message += self.tr("\n\n🔒 DoH Enforced (Encrypted Connection)")
+                success_message += doh_note
                 if getattr(self, "_applying_key", None):
                     self.ui(self._remember_dns, self._applying_key)
                 self.ui(self.msg_success, self.tr("Success"), success_message)
@@ -3582,17 +3635,20 @@ class IranDNSSwitcher(QMainWindow):
             except subprocess.TimeoutExpired:
                 self.log("Command to show IPv6 DNS timed out.")
 
-            doh_ips = []
-            if self.doh_enabled and (ipv4_servers or ipv6_servers):
-                cmd_doh = "netsh dns show encryption"
-                self.log(f"Executing command to check DoH: {cmd_doh}")
+            doh = {}                  # address -> may it fall back to plain DNS
+            if ipv4_servers or ipv6_servers:
                 try:
-                    res_doh = run_cmd(cmd_doh, timeout=5)
-                    for ip in ipv4_servers + ipv6_servers:
-                        if re.search(r"\b" + re.escape(ip) + r"\b", res_doh.stdout):
-                            doh_ips.append(ip)
-                except Exception as e:
+                    lines = run_powershell(
+                        "Get-DnsClientDohServerAddress | ForEach-Object "
+                        "{\"$($_.ServerAddress)|$($_.AutoUpgrade)|$($_.AllowFallbackToUdp)\"}")
+                    for line in lines:
+                        ip, upgrade, fallback = line.split("|")
+                        if upgrade == "True":
+                            doh[ipaddress.ip_address(ip)] = fallback == "True"
+                except Exception as e:        # Windows 10 has no DoH commands
                     self.log(f"Failed to check DoH status: {e}")
+            doh_ips = [ip for ip in ipv4_servers + ipv6_servers
+                       if ipaddress.ip_address(ip.split("%")[0]) in doh]
 
             dns_info = self.tr("Current DNS Servers for '{interface}':\n\n").format(interface=interface_name)
             if ipv4_servers or ipv6_servers:
@@ -3617,7 +3673,9 @@ class IranDNSSwitcher(QMainWindow):
                 dns_info += self.tr("DNS servers configured automatically through DHCP or no static DNS specified.\n\n")
             if doh_ips:
                 dns_info += "-" * 30 + "\n"
-                dns_info += self.tr("🔒 DoH Status: Active (Encrypted HTTPS connection)\n")
+                dns_info += self.tr("🔒 Windows is set to use DoH for the marked servers\n")
+                if any(doh[ipaddress.ip_address(ip.split("%")[0])] for ip in doh_ips):
+                    dns_info += self.tr("It may fall back to unencrypted DNS.\n")
 
             self.log("Showing current DNS info.")
             self.ui(self.set_status, self.tr("Ready to change DNS"), "success")
@@ -3691,6 +3749,7 @@ class IranDNSSwitcher(QMainWindow):
                 self.admin_enabled = bool(settings.get("run_as_admin", False))
                 self.ipv6_enabled = bool(settings.get("enable_ipv6", False))
                 self.doh_enabled = bool(settings.get("enable_doh", False))
+                self.doh_applied = bool(settings.get("doh_applied", self.doh_enabled))
                 theme = settings.get("theme", "Dark")
                 self.theme = theme if theme in PALETTES else "Dark"
                 lang = settings.get("language", "English")
@@ -3718,6 +3777,7 @@ class IranDNSSwitcher(QMainWindow):
                 "saved_sites": self.saved_sites,
                 "enable_ipv6": self.ipv6_enabled,
                 "enable_doh": self.doh_enabled,
+                "doh_applied": self.doh_applied,
                 "theme": self.theme,
                 "language": self.language,
             }
@@ -3758,7 +3818,18 @@ class IranDNSSwitcher(QMainWindow):
 
     def _on_doh_toggled(self, checked):
         self.doh_enabled = checked
+        if not checked:
+            self.doh_applied = True       # also covers entries left by older versions
         self.save_settings()
+        if not checked and self.is_admin() and not self._busy:
+            self._busy = True
+            threading.Thread(target=self._release_doh_worker, daemon=True).start()
+
+    def _release_doh_worker(self):
+        try:
+            self._release_doh()
+        finally:
+            self._busy = False
 
     # ---- startup (registry)
     def _get_app_path(self):
