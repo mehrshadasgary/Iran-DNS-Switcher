@@ -271,6 +271,7 @@ TRANSLATIONS = {
 # Extra strings used by the redesigned interface
 TRANSLATIONS["Persian"].update({
     "DNS": "دی ان اس",
+    "Invalid entries skipped: {count}": "تعداد موارد نامعتبر که نادیده گرفته شد: {count}",
     "A new version is ready": "نسخه‌ی جدید آماده است",
     "What's new": "تازه‌های این نسخه",
     "No release notes.": "توضیحی ثبت نشده است.",
@@ -1297,6 +1298,17 @@ def clean_ip(text, version):
     if address.version != version or "%" in text:     # a zone id can carry any text
         raise ValueError(repr(text))
     return str(address)
+
+
+def clean_dns_entry(ips):
+    """A saved or imported entry as clean addresses; raises ValueError if it cannot be used."""
+    if not isinstance(ips, list) or not 1 <= len(ips) <= 4 or not all(isinstance(ip, str) for ip in ips):
+        raise ValueError("expected a list of 1 to 4 addresses")
+    cleaned = [clean_ip(ip, 4 if i < 2 else 6) for i, ip in enumerate(ips)]
+    cleaned = ["" if ip in ("0.0.0.0", "::") else ip for ip in cleaned]
+    if not cleaned[0] and not (len(cleaned) > 2 and cleaned[2]):
+        raise ValueError("no primary address")
+    return cleaned
 
 
 def run_cmd(cmd, timeout=None, encoding="oem", shell=True):
@@ -3088,22 +3100,30 @@ class IranDNSSwitcher(QMainWindow):
                     imported_data = json.load(f)
                 if not isinstance(imported_data, dict):
                     raise ValueError("Invalid format. Expected a dictionary structure.")
-                added_count = 0
+                added_count = skipped = 0
                 for name, ips in imported_data.items():
-                    if isinstance(ips, list) and len(ips) >= 1:
-                        if name not in self.dns_servers["Custom"]:
-                            self.dns_servers["Custom"][name] = ips
-                            added_count += 1
-                            self.log(f"Imported custom DNS: {name} -> {ips}")
+                    try:
+                        ips = clean_dns_entry(ips)
+                    except ValueError as e:
+                        skipped += 1
+                        self.log(f"Skipped invalid DNS entry {name!r}: {e}")
+                        continue
+                    if name not in self.dns_servers["Custom"]:
+                        self.dns_servers["Custom"][name] = ips
+                        added_count += 1
+                        self.log(f"Imported custom DNS: {name} -> {ips}")
+                note = "\n\n" + self.tr("Invalid entries skipped: {count}", count=skipped) if skipped else ""
                 if added_count > 0:
                     self.save_custom_dns()
                     if self.current_category == "Custom":
                         self.display_dns_for_category("Custom")
                     self.msg_success(self.tr("Import Successful"),
-                                     self.tr("Successfully imported {count} new DNS entries.").format(count=added_count), parent)
+                                     self.tr("Successfully imported {count} new DNS entries.").format(count=added_count) + note, parent)
+                elif skipped and skipped == len(imported_data):
+                    self.msg_error(self.tr("Import Failed"), note.strip(), parent)
                 else:
                     self.msg_info(self.tr("Import Info"),
-                                  self.tr("No new DNS entries were found. All entries in the file already exist."), parent)
+                                  self.tr("No new DNS entries were found. All entries in the file already exist.") + note, parent)
             except Exception as e:
                 self.log(f"Import failed: {e}")
                 self.msg_error(self.tr("Import Failed"),
@@ -3121,18 +3141,18 @@ class IranDNSSwitcher(QMainWindow):
         if not primary_dns and not primary_ipv6:
             self.msg_error(self.tr("Input Error"), self.tr("Primary IP (IPv4 or IPv6) cannot be empty."), win)
             return
-        if primary_dns and not self.is_valid_ip(primary_dns):
-            self.msg_error(self.tr("Invalid IP"), self.tr("The primary IPv4 address '{ip}' is not valid.").format(ip=primary_dns), win)
-            return
-        if secondary_dns and not self.is_valid_ip(secondary_dns):
-            self.msg_error(self.tr("Invalid IP"), self.tr("The secondary IPv4 address '{ip}' is not valid.").format(ip=secondary_dns), win)
-            return
-        if primary_ipv6 and not self.is_valid_ipv6(primary_ipv6):
-            self.msg_error(self.tr("Invalid IP"), self.tr("The primary IPv6 address '{ip}' is not valid.").format(ip=primary_ipv6), win)
-            return
-        if secondary_ipv6 and not self.is_valid_ipv6(secondary_ipv6):
-            self.msg_error(self.tr("Invalid IP"), self.tr("The secondary IPv6 address '{ip}' is not valid.").format(ip=secondary_ipv6), win)
-            return
+        checked = []
+        for ip, version, message in (
+                (primary_dns, 4, "The primary IPv4 address '{ip}' is not valid."),
+                (secondary_dns, 4, "The secondary IPv4 address '{ip}' is not valid."),
+                (primary_ipv6, 6, "The primary IPv6 address '{ip}' is not valid."),
+                (secondary_ipv6, 6, "The secondary IPv6 address '{ip}' is not valid.")):
+            try:
+                checked.append(clean_ip(ip, version))
+            except ValueError:
+                self.msg_error(self.tr("Invalid IP"), self.tr(message).format(ip=ip), win)
+                return
+        primary_dns, secondary_dns, primary_ipv6, secondary_ipv6 = checked
 
         for ip in (primary_dns, secondary_dns, primary_ipv6, secondary_ipv6):
             if ip and ipaddress.ip_address(ip).is_unspecified:     # 0.0.0.0 or ::
@@ -3203,8 +3223,10 @@ class IranDNSSwitcher(QMainWindow):
         try:
             os.replace(path, backup)
             self.log(f"Damaged file kept as: {backup}")
+            return True
         except OSError as e:
             self.log(f"Could not back up damaged file {path}: {e}")
+            return False
 
     def load_main_dns_list(self):
         """Loads the main DNS list from a local file, or uses defaults if not found."""
@@ -3245,8 +3267,17 @@ class IranDNSSwitcher(QMainWindow):
                     custom_dns = json.load(f)
                     if not isinstance(custom_dns, dict):
                         raise ValueError("not a dictionary")
-                    self.dns_servers["Custom"] = custom_dns
-                    self.log(f"Successfully loaded {len(custom_dns)} custom DNS entries.")
+                valid = {}
+                for name, ips in custom_dns.items():
+                    try:
+                        valid[name] = clean_dns_entry(ips)
+                    except ValueError as e:
+                        self.log(f"Skipped invalid DNS entry {name!r}: {e}")
+                self.dns_servers["Custom"] = valid
+                self.log(f"Successfully loaded {len(valid)} custom DNS entries.")
+                # keep the original file before rewriting it without the bad entries
+                if len(valid) < len(custom_dns) and self._keep_damaged_file(self.save_file):
+                    self.save_custom_dns()
             else:
                 self.log("Custom DNS file does not exist. No entries loaded.")
         except ValueError as e:
