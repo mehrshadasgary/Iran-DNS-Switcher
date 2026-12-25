@@ -278,6 +278,47 @@ def clean_domain(text):
     return host if re.fullmatch(r"([a-z0-9_-]+\.)+[a-z0-9-]{2,}", host) else ""
 
 
+def resolved_config(config, choices):
+    """(general DNS or None for the PC's own, rules)"""
+    rules = {d: choices[c] for d, c in config["rules"].items() if c in choices}
+    return choices.get(config["default"]), rules
+
+
+def apply_live(smart, config, choices):
+    """Hands changed rules to the running proxy."""
+    if not smart.active:
+        return
+    default, smart.proxy.rules = resolved_config(config, choices)
+    smart.proxy.default = default or smart.system
+    threading.Thread(target=lambda: subprocess.run(
+        ["ipconfig", "/flushdns"], capture_output=True,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)), daemon=True).start()
+
+
+def dns_changed(app, old_key, new_key):
+    """Keeps the rules right after a DNS was edited, renamed (new_key) or deleted (None).
+
+    Returns the sites whose rule was removed.
+    """
+    smart = app.smart
+    config = smart.load()
+    used = [d for d, key in config["rules"].items() if key == old_key]
+    if used or config["default"] == old_key:
+        for domain in used:
+            if new_key:
+                config["rules"][domain] = new_key
+            else:
+                del config["rules"][domain]
+        if config["default"] == old_key:
+            config["default"] = new_key or ""
+        try:
+            smart.save(config)
+        except OSError as e:
+            smart.log(f"Could not save smart DNS rules: {e}")
+    apply_live(smart, config, dns_choices(app))
+    return [] if new_key else sorted(used)
+
+
 def short_name(key):
     return key.split("/", 1)[-1]
 
@@ -447,7 +488,8 @@ class SmartPage:
                 row = QHBoxLayout(frame)
                 row.setContentsMargins(12, 6, 8, 6)
                 row.addWidget(label(domain), 1)
-                row.addWidget(label(short_name(key), "Muted"))
+                inactive = "" if key in self.choices else "  ⚠ " + t("not active")
+                row.addWidget(label(short_name(key) + inactive, "Muted"))
                 remove = self.ui.make_button("✕", "soft")
                 remove.clicked.connect(lambda _, d=domain: self.remove(d))
                 row.addWidget(remove)
@@ -462,9 +504,7 @@ class SmartPage:
             pass
 
     def resolved(self):
-        """(general DNS or None for the PC's own, rules)"""
-        rules = {d: self.choices[c] for d, c in self.config["rules"].items() if c in self.choices}
-        return self.choices.get(self.default.currentData()), rules
+        return resolved_config(dict(self.config, default=self.default.currentData()), self.choices)
 
     def default_changed(self):
         self.config["default"] = self.default.currentData()
@@ -475,12 +515,7 @@ class SmartPage:
             self.smart.save(self.config)
         except OSError as e:
             self.smart.log(f"Could not save smart DNS rules: {e}")
-        if self.smart.active:
-            default, self.smart.proxy.rules = self.resolved()
-            self.smart.proxy.default = default or self.smart.system
-            threading.Thread(target=lambda: subprocess.run(
-                ["ipconfig", "/flushdns"], capture_output=True,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)), daemon=True).start()
+        apply_live(self.smart, dict(self.config, default=self.default.currentData()), self.choices)
 
     def add(self):
         domain = clean_domain(self.domain.text())

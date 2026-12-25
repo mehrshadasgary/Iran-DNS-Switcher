@@ -271,6 +271,8 @@ TRANSLATIONS = {
 # Extra strings used by the redesigned interface
 TRANSLATIONS["Persian"].update({
     "DNS": "دی ان اس",
+    "not active": "غیرفعال",
+    "Smart DNS rules for these sites were removed:\n{sites}": "قانون‌های دی ان اس هوشمند این سایت‌ها حذف شد:\n{sites}",
     "Invalid entries skipped: {count}": "تعداد موارد نامعتبر که نادیده گرفته شد: {count}",
     "A new version is ready": "نسخه‌ی جدید آماده است",
     "What's new": "تازه‌های این نسخه",
@@ -2292,6 +2294,17 @@ class IranDNSSwitcher(QMainWindow):
         self.ping_order[self.current_category] = [[name, card.badge.text()] for name, card in ordered]
         self._save_ping_order()
 
+    def _dns_by_key(self, key):
+        """Addresses for "Category/name", or None. Names may repeat across categories."""
+        category, _, name = key.partition("/")
+        return self.dns_servers.get(category, {}).get(name)
+
+    def _display_name(self, key):
+        """The name, plus the category when another category has the same name."""
+        category, _, name = key.partition("/")
+        repeated = sum(name in servers for servers in self.dns_servers.values()) > 1
+        return f"{name} ({self.tr(category)})" if repeated else name
+
     def _is_favorite(self, category, name):
         return f"{category}/{name}" in self.favorites
 
@@ -2711,15 +2724,15 @@ class IranDNSSwitcher(QMainWindow):
                 primary_ip = ips[0] if ips[0] else (ips[2] if len(ips) > 2 else "")
                 if not ips or not primary_ip:
                     continue
-                jobs.append((name, primary_ip))
+                jobs.append((category, name, primary_ip))
 
         def one(job):
-            name, ip = job
+            category, name, ip = job
             self.ui(self.set_status, self.tr("Pinging {name}...").format(name=name), "warning")
             latency, display_string = self.ping_dns_server(ip)
             if display_string in ["Timeout", "Failed", "Error"]:
                 display_string = self.tr(display_string)
-            return {"name": name, "ip": ip, "latency": latency, "display": display_string}
+            return {"category": category, "name": name, "ip": ip, "latency": latency, "display": display_string}
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=16) as ex:
             ping_results = list(ex.map(one, jobs))
@@ -2738,7 +2751,7 @@ class IranDNSSwitcher(QMainWindow):
     def _update_all_ping_results_ui(self, results):
         real = not all(r["display"] == "—" for r in results)
         for category, dns_list in (self.dns_servers.items() if real else ()):
-            self.ping_order[category] = [[r["name"], r["display"]] for r in results if r["name"] in dns_list]
+            self.ping_order[category] = [[r["name"], r["display"]] for r in results if r["category"] == category]
         self._save_ping_order()
         visible = []
         for name, ping in self.ping_order.get(self.current_category, []):
@@ -2791,7 +2804,7 @@ class IranDNSSwitcher(QMainWindow):
             row.setProperty("best", bool(i == 0 and res["latency"] != float("inf")))
             h = QHBoxLayout(row)
             h.setContentsMargins(14, 10, 14, 10)
-            name = ElidedLabel(res["name"])
+            name = ElidedLabel(self._display_name(f"{res['category']}/{res['name']}"))
             ip = QLabel(res["ip"])
             ip.setObjectName("Mono")
             ip.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
@@ -2812,7 +2825,8 @@ class IranDNSSwitcher(QMainWindow):
         btns.addStretch(1)
         if results and results[0]["latency"] != float("inf"):
             fastest = results[0]
-            connect_btn = make_button(self.tr("Connect to Fastest: {name}").format(name=fastest["name"]), "success", "zap")
+            connect_btn = make_button(self.tr("Connect to Fastest: {name}").format(
+                name=self._display_name(f"{fastest['category']}/{fastest['name']}")), "success", "zap")
             connect_btn.clicked.connect(lambda: self.connect_to_fastest_dns(fastest))
             btns.addWidget(connect_btn)
         close_btn = make_button(self.tr("Close"), "soft")
@@ -2828,13 +2842,8 @@ class IranDNSSwitcher(QMainWindow):
         """Finds the full DNS info and applies the settings for the fastest DNS."""
         dns_name = fastest_dns_info["name"]
         self.log(f"User requested to connect to the fastest DNS: {dns_name}")
-        dns_servers_list = None
-        found_category = None
-        for category, dns_list in self.dns_servers.items():
-            if dns_name in dns_list:
-                dns_servers_list = dns_list[dns_name]
-                found_category = category
-                break
+        found_category = fastest_dns_info["category"]
+        dns_servers_list = self._dns_by_key(f"{found_category}/{dns_name}")
         if dns_servers_list:
             self.log(f"Found '{dns_name}' in category '{found_category}' with IPs: {dns_servers_list}")
             win = getattr(self, "all_ping_window", None)
@@ -3175,8 +3184,10 @@ class IranDNSSwitcher(QMainWindow):
                 (custom_name if n == original else n): (values if n == original else v)
                 for n, v in custom.items()}
             self.favorites = [f"{category}/{custom_name}" if k == f"{category}/{original}" else k for k in self.favorites]
-            self.recent_dns = [custom_name if n == original else n for n in self.recent_dns]
+            self.recent_dns = [f"{category}/{custom_name}" if k == f"{category}/{original}" else k
+                               for k in self.recent_dns]
             self.save_settings()
+            smart_dns.dns_changed(self, f"{category}/{original}", f"{category}/{custom_name}")
         else:
             custom[custom_name] = values
         self._save_dns_category(category)
@@ -3201,8 +3212,16 @@ class IranDNSSwitcher(QMainWindow):
                     self.favorites.remove(f"{category}/{dns_name}")
                     self.save_settings()
                 self._save_dns_category(category)
+                key = f"{category}/{dns_name}"
+                if key in self.recent_dns:
+                    self.recent_dns.remove(key)
+                    self.save_settings()
+                sites = smart_dns.dns_changed(self, key, None)
                 self.display_dns_for_category(category)
                 self.log(f"Custom DNS '{dns_name}' has been deleted.")
+                if sites:
+                    self.msg_warn(self.tr("Smart DNS"), self.tr(
+                        "Smart DNS rules for these sites were removed:\n{sites}", sites="\n".join(sites)))
 
     # ------------------------------------------------------------ DNS file I/O
     def _inject_missing_ipv6(self, dns_dict, category_name):
@@ -3340,6 +3359,10 @@ class IranDNSSwitcher(QMainWindow):
         threading.Thread(target=self._apply_dns_worker, args=(dns_name, dns_servers_list), daemon=True).start()
 
     def _apply_dns_worker(self, dns_name, dns_servers_list):
+        # the list object itself tells which category was picked
+        key = next((f"{c}/{n}" for c, servers in self.dns_servers.items()
+                    for n, values in servers.items() if values is dns_servers_list), None)
+        self._applying_key = key
         try:
             interface_name = self.get_network_interface()
             if not interface_name:
@@ -3485,7 +3508,8 @@ class IranDNSSwitcher(QMainWindow):
                     success_message += self.tr("\n\n⚠️ DoH could not be enabled")
                 elif doh_enabled:
                     success_message += self.tr("\n\n🔒 DoH Enforced (Encrypted Connection)")
-                self.ui(self._remember_dns, dns_name)
+                if getattr(self, "_applying_key", None):
+                    self.ui(self._remember_dns, self._applying_key)
                 self.ui(self.msg_success, self.tr("Success"), success_message)
 
         except Exception as e:
@@ -3650,6 +3674,14 @@ class IranDNSSwitcher(QMainWindow):
                                       for n in self.favorites]
                     recent = ["Hurricane Electric" if n == "Irancell" else n for n in self.recent_dns]
                     self.recent_dns = recent
+                keys = []
+                for entry in self.recent_dns:
+                    if not self._dns_by_key(entry):      # same order the old tray menu used
+                        entry = next((f"{c}/{entry}" for c in reversed(CATEGORIES)
+                                      if entry in self.dns_servers.get(c, {})), None)
+                    if entry:
+                        keys.append(entry)
+                self.recent_dns = keys
                 sites = settings.get("saved_sites", [])
                 self.saved_sites = [n for n in sites if isinstance(n, str)] if isinstance(sites, list) else []
                 self.admin_enabled = bool(settings.get("run_as_admin", False))
@@ -3808,25 +3840,21 @@ class IranDNSSwitcher(QMainWindow):
 
     TRAY_DNS_COUNT = 5
 
-    def _remember_dns(self, name):
-        self.recent_dns = ([name] + [n for n in self.recent_dns if n != name])[:self.TRAY_DNS_COUNT]
+    def _remember_dns(self, key):
+        self.recent_dns = ([key] + [k for k in self.recent_dns if k != key])[:self.TRAY_DNS_COUNT]
         self.save_settings()
 
     def _tray_dns_entries(self):
         """Favorites first, then recently used; free places are filled from the lists."""
-        known = {}
-        for category in ("Iranian", "Foreign", "Custom"):
-            known.update(self.dns_servers.get(category, {}))
-        favorites = [key.split("/", 1)[-1] for key in self.favorites]
-        names = list(dict.fromkeys(n for n in favorites + self.recent_dns if n in known))
-        iranian = list(self.dns_servers.get("Iranian", {}))
-        foreign = list(self.dns_servers.get("Foreign", {}))
-        for name in iranian[:3] + foreign[:2] + iranian + foreign:
-            if len(names) >= self.TRAY_DNS_COUNT:
+        keys = list(dict.fromkeys(k for k in self.favorites + self.recent_dns if self._dns_by_key(k)))
+        iranian = [f"Iranian/{n}" for n in self.dns_servers.get("Iranian", {})]
+        foreign = [f"Foreign/{n}" for n in self.dns_servers.get("Foreign", {})]
+        for key in iranian[:3] + foreign[:2] + iranian + foreign:
+            if len(keys) >= self.TRAY_DNS_COUNT:
                 break
-            if name not in names:
-                names.append(name)
-        return [(n, known[n]) for n in names[:self.TRAY_DNS_COUNT]]
+            if key not in keys:
+                keys.append(key)
+        return [(k, self._dns_by_key(k)) for k in keys[:self.TRAY_DNS_COUNT]]
 
     def _fill_tray_menu(self):
         """Rebuilt on every opening, so it follows the language and the lists."""
@@ -3834,9 +3862,10 @@ class IranDNSSwitcher(QMainWindow):
         menu.clear()
         menu.addAction(self.tr("Show App")).triggered.connect(lambda _=False: self.show_window_from_tray())
         menu.addSeparator()
-        for name, values in self._tray_dns_entries():
-            action = menu.addAction(name)
-            action.triggered.connect(lambda _=False, n=name, v=values: self._apply_dns_settings(n, v))
+        for key, values in self._tray_dns_entries():
+            action = menu.addAction(self._display_name(key))
+            action.triggered.connect(
+                lambda _=False, n=key.partition("/")[2], v=values: self._apply_dns_settings(n, v))
         menu.addAction(self.tr("Default DNS")).triggered.connect(
             lambda _=False: self.change_dns("auto", "Default (DHCP)"))
         menu.addSeparator()
@@ -3894,14 +3923,11 @@ class IranDNSSwitcher(QMainWindow):
         dlg.url_entry.setFocus()
 
     def connect_from_scanner(self):
-        dns_name = self.working_dns_combo.currentData()
-        if not dns_name:
+        key = self.working_dns_combo.currentData()
+        if not key:
             return
-        dns_servers_list = None
-        for category, dns_list in self.dns_servers.items():
-            if dns_name in dns_list:
-                dns_servers_list = dns_list[dns_name]
-                break
+        dns_name = key.partition("/")[2]
+        dns_servers_list = self._dns_by_key(key)
         if dns_servers_list:
             win = getattr(self, "url_scanner_window", None)
             if win is not None:
@@ -3929,11 +3955,11 @@ class IranDNSSwitcher(QMainWindow):
 
         servers_to_test = {}
         if dlg.chip_iranian.isChecked():
-            servers_to_test.update(self.dns_servers.get("Iranian", {}))
+            servers_to_test.update({f"Iranian/{n}": v for n, v in self.dns_servers.get("Iranian", {}).items()})
         if dlg.chip_foreign.isChecked():
-            servers_to_test.update(self.dns_servers.get("Foreign", {}))
+            servers_to_test.update({f"Foreign/{n}": v for n, v in self.dns_servers.get("Foreign", {}).items()})
         if dlg.chip_custom.isChecked():
-            servers_to_test.update(self.dns_servers.get("Custom", {}))
+            servers_to_test.update({f"Custom/{n}": v for n, v in self.dns_servers.get("Custom", {}).items()})
 
         if not servers_to_test:
             self.msg_warn(self.tr("Selection Error"), self.tr("Please select at least one DNS category to scan."), dlg)
@@ -4003,7 +4029,7 @@ class IranDNSSwitcher(QMainWindow):
                 if not ips or not primary_ip:
                     continue
                 
-                self.ui(lambda n=name: text_box.insert("end", self.tr("Testing {name} ... ").format(name=n)))
+                self.ui(lambda n=name: text_box.insert("end", self.tr("Testing {name} ... ").format(name=self._display_name(n))))
                 self.ui(text_box.see, "end")
 
                 try:
@@ -4144,7 +4170,7 @@ class IranDNSSwitcher(QMainWindow):
                     count=len(ranked), total=len(servers_to_test))) if not target_ip else None
                 if ranked:
                     report = self.tr("Ping of working DNS (lowest first):\n")
-                    report += "".join(f"  {i}. {name}: {ping}\n" for i, (name, ping) in enumerate(ranked, 1))
+                    report += "".join(f"  {i}. {self._display_name(name)}: {ping}\n" for i, (name, ping) in enumerate(ranked, 1))
                     self.ui(text_box.insert, "end", report)
             finally:
                 self.ui(dlg.end_scan, ranked)
@@ -4312,7 +4338,7 @@ class ScannerDialog(AppPage):
         self.combo.clear()
         if working:
             for name, ping in working:
-                self.combo.addItem(f"{name}  ({ping})", name)
+                self.combo.addItem(f"{app._display_name(name)}  ({ping})", name)
             self.combo.setEnabled(True)
             self.connect_btn.setEnabled(True)
         else:
