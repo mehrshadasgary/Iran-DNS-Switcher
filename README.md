@@ -7,7 +7,7 @@
 
 صرفا جهت راحتی شما :)
 
-**نسخه فعلی:** V2.7
+**نسخه فعلی:** V2.8
 
 ## ✨ ویژگی‌ها
 
@@ -90,7 +90,7 @@ Microsoft Defender SmartScreen prevented an unrecognized app from starting...
 
 ## 🖥️ نحوه استفاده
 
-1. برنامه `Iran_DNS_Switcher.exe` را اجرا کنید.  
+1. برنامه `Iran DNS Switcher.exe` را اجرا کنید.  
 2. در صورت نیاز، دسترسی Administrator درخواست خواهد شد.  
 3. روی یکی از گزینه‌های DNS کلیک کنید تا تنظیمات به‌صورت خودکار اعمال شود.  
 4. با زدن "Show Current DNS" می‌توانید تنظیمات فعلی سیستم را ببینید.
