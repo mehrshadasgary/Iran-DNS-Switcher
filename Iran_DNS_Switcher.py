@@ -1,4 +1,4 @@
-# Iran DNS Switcher  v2.7
+# Iran DNS Switcher  v2.8
 
 # --- Imports ---
 import sys
@@ -1469,7 +1469,7 @@ class IranDNSSwitcher(QMainWindow):
         self._status = ("", "muted")
 
         # --- Version and GitHub Info for Update Check ---
-        self.current_version = "v2.7"
+        self.current_version = "v2.8"
         self.github_repo = "mehrshadasgary/Iran-DNS-Switcher"
 
         # --- Translations ---
